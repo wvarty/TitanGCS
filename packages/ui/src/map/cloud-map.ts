@@ -2,6 +2,7 @@ import {
   DataTexture, DataUtils, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, RedFormat, RepeatWrapping, RGBAFormat, RGFormat, Vector2, Vector3, Vector4, type IUniform,
 } from 'three'
 import { FINE_NOISE, fineNoise, OCTAVES, octaveAt, PUFFS, squareAt, STREAKS, streakAt } from './cloud-pattern.ts'
+import { modelAt, type ModelCloud } from './model-cloud.ts'
 import type { Satellite } from './satellite.ts'
 import type { Field } from './weather.ts'
 
@@ -9,6 +10,8 @@ export * from './cloud-pattern.ts'
 
 /** what there is of the clouds, the widest first */
 export interface Tiers { world?: Satellite | undefined; region?: Satellite | undefined; local?: Satellite | undefined }
+/** the newest pictures, and the forecast for where no satellite sees: all of the world's, and a view's for its rain and until the other is there; `alone`: none of the satellites answered */
+export interface Sky { tiers: Tiers; field?: Field | undefined; model?: ModelCloud | undefined; alone: boolean }
 /** the pictures as they lie on each other: under the local one the one before it, which it comes in over */
 const SLOTS = 4, REGION = 1, BEFORE = 2, LOCAL = 3
 /** in how many ms a picture comes in */
@@ -42,13 +45,13 @@ export class CloudMap {
   readonly #noise = noise()
   readonly #none = new DataTexture(new Uint8Array(4), 1, 1, RGBAFormat)
   #field: { of: Field; map: DataTexture } | undefined
+  #model: { of: ModelCloud; map: DataTexture } | undefined
   #alone = false
 
   constructor() {
     this.#none.needsUpdate = true
   }
-  /** The newest pictures, and the forecast for where no satellite sees; `alone` when none of them answered. */
-  set(tiers: Tiers, field: Field | undefined, alone: boolean, now = performance.now()): void {
+  set({ tiers, field, model, alone }: Sky, now = performance.now()): void {
     this.#alone = alone
     this.#put(0, tiers.world, now)
     this.#put(REGION, tiers.region, now)
@@ -68,6 +71,14 @@ export class CloudMap {
       map.needsUpdate = true
       this.#field = { of: field, map }
     }
+    if (model && this.#model?.of !== model) {
+      this.#model?.map.dispose()
+      const map = new DataTexture(model.cloud, model.width, model.height, RedFormat)
+      map.magFilter = map.minFilter = LinearFilter
+      map.wrapS = RepeatWrapping
+      map.needsUpdate = true
+      this.#model = { of: model, map }
+    }
   }
   #put(i: number, of: Satellite | undefined, now: number): void {
     const have = this.#slots[i]
@@ -85,19 +96,19 @@ export class CloudMap {
   }
   dispose(): void {
     for (const s of this.#slots) s?.map.dispose()
-    for (const t of [this.#noise, this.#none, this.#field?.map]) t?.dispose()
+    for (const t of [this.#noise, this.#none, this.#field?.map, this.#model?.map]) t?.dispose()
   }
   /** The uniforms of the shader's part of this (weather-shaders.ts, cloudMap). */
   static uniforms() {
     return {
-      noiseMap: { value: null as DataTexture | null }, cloudField: { value: null as DataTexture | null },
+      noiseMap: { value: null as DataTexture | null }, cloudField: { value: null as DataTexture | null }, modelCloud: { value: null as DataTexture | null }, modelAt: { value: new Vector4() }, modelled: { value: new Vector2() },
       seen0: { value: null as DataTexture | null }, seen1: { value: null as DataTexture | null }, seen2: { value: null as DataTexture | null }, seen3: { value: null as DataTexture | null },
       octaves: { value: OCTAVES.map(() => new Vector4()) }, streaks: { value: STREAKS.map(() => new Vector4()) }, puffs: { value: PUFFS.map(() => new Vector4()) }, places: { value: Array.from({ length: SLOTS }, () => new Vector3()) }, amounts: { value: new Vector4() },
       fieldAt: { value: new Vector3() }, worlds: { value: new Vector2() }, alone: { value: 0 },
     } satisfies Record<string, IUniform>
   }
-  /** Lays it under a plane whose middle is at x and y of the world, 1 of which is `unit` of it. */
-  lay(u: ReturnType<typeof CloudMap.uniforms>, x: number, y: number, unit: number, now = performance.now()): void {
+  /** Lays it under a plane whose middle is at x and y of the world, 1 of which is `unit` of it. `poles`: a globe's, which has more than Mercator's map. */
+  lay(u: ReturnType<typeof CloudMap.uniforms>, x: number, y: number, unit: number, now = performance.now(), poles = false): void {
     u.noiseMap.value = this.#noise
     u.octaves.value.forEach((v, i) => { v.set(...octaveAt(i, x, y, unit)) })
     u.puffs.value.forEach((v, i) => { v.set(...octaveAt(i, x, y, unit, PUFFS[i])) })
@@ -115,6 +126,10 @@ export class CloudMap {
     const span = f ? f.of.grid.step * f.of.grid.size : 1
     if (f) u.fieldAt.value.set(...squareAt({ left: f.of.grid.left - f.of.grid.step / 2, top: f.of.grid.top - f.of.grid.step / 2, span }, x, y, unit))
     u.worlds.value.set(this.#slots[0] && this.#slots[0].of.span >= 1 ? 1 / this.#slots[0].of.span : 0, span >= 1 ? 1 / span : 0)
-    u.alone.value = f && this.#alone ? 1 : 0
+    const model = this.#model
+    u.modelCloud.value = model?.map ?? this.#none
+    if (model) u.modelAt.value.set(...modelAt(model.of, x, y, unit))
+    u.modelled.value.set(model ? 1 : 0, poles ? 1 : 0)
+    u.alone.value = (f || model) && this.#alone ? 1 : 0
   }
 }

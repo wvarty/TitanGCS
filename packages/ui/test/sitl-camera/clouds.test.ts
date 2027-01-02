@@ -31,12 +31,12 @@ describe('the map’s clouds in the camera', () => {
 
   it('has each cloud where the map has it', () => {
     const { gl } = card(), camera = new SkyClouds(gl), map = new CloudMap(), u = CloudMap.uniforms()
-    const [x, y, unit] = [0.9071, 0.5573, 1 / 35_000_000]
-    camera.set(sky())
-    map.set(tiers, field, false, 0)
+    const [x, y, unit] = [0.9071, 0.5573, 1 / 35_000_000], model = { width: 8, height: 5, west: 0, cloud: new Uint8Array(40) }
+    camera.set(sky({ model }))
+    map.set({ tiers, field, model, alone: false }, 0)
     map.lay(u, x, y, unit, 10_000)
     const drawn = camera.lay(x, y, unit)
-    for (const name of ['octaves', 'puffs', 'streaks', 'places', 'amounts', 'fieldAt', 'worlds', 'alone'] as const) {
+    for (const name of ['octaves', 'puffs', 'streaks', 'places', 'amounts', 'fieldAt', 'worlds', 'alone', 'modelAt', 'modelled'] as const) {
       const v = u[name].value as number | Vector2 | Vector3 | Vector4 | (Vector3 | Vector4)[]
       const wanted = typeof v === 'number' ? v : Array.isArray(v) ? v.flatMap((a) => a.toArray()) : v.toArray()
       expect(drawn[name], name).toEqual(wanted)

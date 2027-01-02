@@ -1,6 +1,6 @@
 /** Places on a globe and on the flat map it turns into (map3d/earth.ts). */
 import { describe, expect, it } from 'vitest'
-import { Earth, horizonFrom } from '../../src/map3d/earth.ts'
+import { Earth, horizonFrom, POLAR } from '../../src/map3d/earth.ts'
 import { through, type Mat4 } from '../../src/map3d/matrix.ts'
 import { mercatorY } from '../../src/util/mercator.ts'
 
@@ -37,9 +37,12 @@ describe('a globe', () => {
     expect(across).toBeCloseTo(1 / 6)
     expect(0.5 - along).toBeCloseTo(mercatorY(60))
     expect(horizonFrom(0.5, 0)).toEqual([0, 0])
-    // past the pole, and further than the map goes
-    expect(horizonFrom(mercatorY(70), 1)[0]).toBe(0.5)
-    expect(horizonFrom(0.5, 1e6)[1]).toBeCloseTo(0.5 - mercatorY(85))
+    // over the pole all the ways east, and past the map's end to the pole itself: the clouds and the wind had a hole there
+    const north = mercatorY(70)
+    expect(horizonFrom(north, 1)[0]).toBe(0.5)
+    expect(north - horizonFrom(north, 1)[1]).toBeCloseTo(-POLAR)
+    expect(1 - north + horizonFrom(1 - north, 1)[1]).toBeGreaterThanOrEqual(1 + POLAR)
+    expect(horizonFrom(0.5, 1e6)[1]).toBeCloseTo(0.5 + POLAR)
   })
   it('is the flat map once it has turned into it', () => {
     const e = globe(0)

@@ -118,7 +118,7 @@ export function weatherLayer(map: GlMap, id: string, { grid, rows }: Field, of: 
       const seen = rainSeen(map.getPitch(), earth.turned)
       u.colored.value = seen.colors
       if (sky) {
-        sky.clouds.lay(u, c.x, c.y, scale, now)
+        sky.clouds.lay(u, c.x, c.y, scale, now, earth.turned > 0)
         // the sun is in the northwest, as on the clouds, and half way up
         u.sun.value.set(.6, .8).multiplyScalar(sky.low * c.meterInMercatorCoordinateUnits() / scale)
       }

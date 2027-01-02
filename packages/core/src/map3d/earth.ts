@@ -2,7 +2,7 @@
  * Where a place is on the screen, on a flat map and on a globe. Places are in the map's own coordinates, Mercator's: 0 to 1 east and
  * south, and heights in the same measure. A globe turns into the flat map on the way in, and for a while each place is between the two.
  */
-import { latOfY, mercatorY } from '../util/mercator.ts'
+import { latOfY, MAX_LATITUDE, mercatorY } from '../util/mercator.ts'
 import { multiply, through, type Mat4 } from './matrix.ts'
 
 type V3 = readonly [number, number, number]
@@ -14,9 +14,11 @@ function spotOf(x: number, y: number): { up: V3; east: V3; north: V3; unit: numb
   const a = x * TURN + Math.PI, t = Math.exp(Math.PI - y * TURN), sy = (t * t - 1) / (t * t + 1), cy = (2 * t) / (t * t + 1), sx = Math.sin(a), cx = Math.cos(a)
   return { up: [sx * cy, sy, cx * cy], east: [cx, 0, -sx], north: [-sx * sy, cy, -cx * sy], unit: TURN * cy }
 }
-/** How far east or west, and north or south, a globe is seen from over the place at `y`, in its map's own measure; `high` in the Earth's radii. */
+/** Mercator's map ends at 85 degrees: what is laid over a globe goes on past its end by so much, and comes to the pole in it (weather-shaders.ts). */
+export const POLAR = 0.04
+/** How far east or west, and north or south, a globe is seen from over the place at `y`, in its map's own measure, the poles as POLAR has them; `high` in the Earth's radii. */
 export function horizonFrom(y: number, high: number): [across: number, along: number] {
-  const lat = latOfY(y), off = Math.acos(1 / (1 + Math.max(0, high))), out = off * 180 / Math.PI, edge = (l: number) => mercatorY(Math.max(-85, Math.min(85, l)))
+  const lat = latOfY(y), off = Math.acos(1 / (1 + Math.max(0, high))), out = off * 180 / Math.PI, edge = (l: number) => (Math.abs(l) < MAX_LATITUDE ? mercatorY(l) : l > 0 ? -POLAR : 1 + POLAR)
   const wide = Math.sin(off) / Math.cos(lat * Math.PI / 180)
   // over a pole all the ways east are seen
   return [Math.abs(lat) + out >= 90 || wide >= 1 ? 0.5 : Math.asin(wide) / TURN, Math.max(y - edge(lat + out), edge(lat - out) - y)]

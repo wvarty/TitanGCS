@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { airOfWorld, cloudOf, coverAt, loadSatellite, lowByNight, maskedCloud, newestOf, scattered, satelliteFor, sharesOf, sunOver, temperatures, thickOf, tilesOf, usualAir } from '../src/map/satellite.ts'
+import { airOfWorld, cloudOf, coverAt, glintAt, loadSatellite, lowByNight, maskedCloud, newestOf, overhead, scattered, satelliteFor, sharesOf, sunOver, temperatures, thickOf, tilesOf, usualAir } from '../src/map/satellite.ts'
 import { skyReading, weatherGrid, type Reading, worldArea } from '../src/map/weather.ts'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -12,6 +12,9 @@ it('picks the satellite over a place, and none where they see it from too low', 
   expect(satelliteFor(51.5, 0)).toMatchObject({ name: 'Meteosat', workspace: 'msg_fes' })
   expect(satelliteFor(50.4, 30.5)).toMatchObject({ name: 'Meteosat', workspace: 'msg_iodc' })
   expect(satelliteFor(80, 140)).toBeUndefined()
+  // the cloud mask ends at 65 degrees, with teeth
+  expect(satelliteFor(62, 0)).toMatchObject({ name: 'Meteosat' })
+  expect(satelliteFor(66, 0)).toBeUndefined()
 })
 
 it('reads the temperature from the colors of the infrared', () => {
@@ -91,6 +94,24 @@ it('knows how high the sun is', () => {
   expect(sunOver(Date.parse('2026-12-28T02:00:00Z'), -27.7, 153)).toBeGreaterThan(0.98)
 })
 
+it('takes no sun that shines on the sea for cloud', () => {
+  // January 2, 2027, 10:10 UTC: the sun is over 28.5 east, and Himawari saw it in the Indian Ocean half way to it, as bright as cloud
+  const rad = Math.PI / 180, sun = [Math.cos(-22.95 * rad) * Math.cos(28.5 * rad), Math.cos(-22.95 * rad) * Math.sin(28.5 * rad), Math.sin(-22.95 * rad)] as const
+  expect(glintAt(sun, -19, 92, 140.7)).toBeGreaterThan(0.99)
+  expect(glintAt(sun, 25, 92, 140.7)).toBeLessThan(0.02)
+  expect(glintAt(sun, -17, 150, 140.7)).toBeLessThan(0.02)
+  // and the one in the Atlantic, which GOES-East saw
+  expect(glintAt(sun, -17, -30, -75.2)).toBeGreaterThan(0.99)
+})
+
+it('has the sea as dark with the sun low, and by both kinds of picture', () => {
+  // open sea with the sun overhead and at 0.3 of that, by Himawari and by GOES, whose pictures have the roots: it was cloud at dawn
+  for (const [pixel, sun, root] of [[8, 1, false], [8, 0.3, false], [47, 1, true], [47, 0.3, true]] as const) expect(overhead(pixel, sun, root)).toBeLessThan(12)
+  // and a bright cloud, 212 by the one and 176 by the other
+  expect(overhead(212, 1, true)).toBeCloseTo(overhead(176, 1), -1)
+  expect(overhead(66, 0.3)).toBeGreaterThan(150)
+})
+
 it('sees fog by night in the blue of GeoColor, and not in lights, sea or high cloud', () => {
   expect(lowByNight(59, 106)).toBeGreaterThan(0.9)
   expect(lowByNight(114, 32)).toBe(0)
@@ -105,6 +126,13 @@ it('puts the satellites together on a wide map, each where it sees best', async 
   expect(between[3]).toBeCloseTo(0.5)
   expect(between[4]).toBeCloseTo(0.5)
   expect(sharesOf(82, 0)).toEqual([0, 0, 0, 0, 0])
+  // where Meteosat's mask ends Himawari has all of it already, and there is no edge
+  const along = [90, 91, 92, 93, 94].map((lng) => sharesOf(48, lng))
+  expect(along[0]).toEqual([0, 0, 0, 0, 1])
+  expect(along[2]![0]).toBeGreaterThan(0.2)
+  expect(along[2]![4]).toBeGreaterThan(0.1)
+  expect(along.at(-1)).toEqual([1, 0, 0, 0, 0])
+  for (const s of along) expect(s[0]! + s[4]!).toBeCloseTo(1)
 
   // Australia with the ocean around it, at zoom 3: it was the forecast's clouds (by the maintainer)
   serve({ infrared: '2026-12-28T00:40:00Z', visible: '2026-12-28T00:40:00Z' })

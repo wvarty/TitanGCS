@@ -5,6 +5,7 @@
 import type { GribField } from '@tgcs/core/weather/grib2.ts'
 import { MercatorCoordinate } from 'maplibre-gl'
 import { DEFAULT_BASE } from './weather.ts'
+import { isWorld } from './wind.ts'
 
 /** `heights` of the ceiling, NaN where there is none; `ground` is the model's own. Both above the sea, from pole to pole. */
 export interface CeilingMap { width: number; height: number; west: number; heights: Float32Array; ground: Float32Array }
@@ -12,8 +13,8 @@ export interface CeilingMap { width: number; height: number; west: number; heigh
 const NONE = 19_990
 
 export function ceilingOf(ceiling: GribField, ground: GribField): CeilingMap {
-  const { width, height, west, step, north } = ceiling
-  if (ground.width !== width || ground.height !== height || ground.west !== west || north !== 90 || Math.abs(width * step - 360) > step / 2 || Math.abs((height - 1) * step - 180) > step / 2) throw new RangeError('this ceiling is not of the whole world')
+  const { width, height, west } = ceiling
+  if (ground.width !== width || ground.height !== height || ground.west !== west || !isWorld(ceiling)) throw new RangeError('this ceiling is not of the whole world')
   return { width, height, west, heights: ceiling.values.map((h) => (h < NONE ? h : NaN)), ground: ground.values }
 }
 
@@ -71,3 +72,7 @@ export class HeldHeight {
     return value
   }
 }
+/** The height of the clouds over the vehicle, one for the maps and the simulated vehicles' cameras: two that began at other places had them at two heights. */
+export const overVehicle = new HeldHeight()
+/** the clouds wait so long for their height, ms */
+export const HEIGHT_WAIT = 8000

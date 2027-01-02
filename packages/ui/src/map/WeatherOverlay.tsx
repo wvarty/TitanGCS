@@ -6,8 +6,9 @@ import { useSteady } from '../stores/steady.ts'
 import { useMap } from './MapView.tsx'
 import { FORECAST, localArea, nearest, nothing, PICTURE, regionArea, serves, skyReading, weatherGrid, worldArea, type Field, type Grid } from './weather.ts'
 import { groundOf, onGround } from './heights.ts'
-import { HeldHeight, landAround, placeOf, type CeilingMap, type CloudHeight } from './ceiling.ts'
-import { ceilingNow } from './wind-source.ts'
+import { HEIGHT_WAIT, HeldHeight, landAround, overVehicle, placeOf, type CeilingMap, type CloudHeight } from './ceiling.ts'
+import type { ModelCloud } from './model-cloud.ts'
+import { ceilingNow, cloudNow } from './wind-source.ts'
 import { CloudMap, type Tiers } from './cloud-map.ts'
 import { coverAt, type Satellite } from './satellite.ts'
 import { FORECAST_FRESH, FORECAST_OLD, FRESH, RADAR_FRESH, forecastOf, radarOf, satelliteOf } from './weather-source.ts'
@@ -27,8 +28,6 @@ import { mapSight, repaint } from './sight.ts'
 interface Shown<T> { at: number; grid?: Grid; value?: T; asked?: object | undefined }
 /** what is older than this isn't shown for want of a newer one, in ms */
 const OLD = 30 * 60_000
-/** the clouds wait so long for their height, ms */
-const HEIGHT_WAIT = 8000
 
 let layers = 0
 /** the middle of the map in Mercator's plane, and how much of the world it shows */
@@ -52,9 +51,11 @@ function Conditions({ wind, rain, clouds }: { wind: boolean; rain: boolean; clou
   // what the satellites see, of each area; null when they were asked and none answered
   const [tiers, setTiers] = useState<Tiers | null>()
   const [cover, setCover] = useSteady<number | undefined>(() => undefined)
+  // and the forecast of all of it, for where they see nothing
+  const [model, setModel] = useState<ModelCloud>()
   // how high the clouds are: over the vehicle, or else the middle of the map
   const [near, setNear] = useSteady<CloudHeight | undefined>(() => undefined, (was, now) => was?.base === now?.base && was?.ground === now?.ground)
-  const sky = useMemo(() => (tiers === undefined || (tiers && cover === undefined && !field) ? undefined : skyReading(clouds, field ?? (tiers ? nothing : undefined), cover)), [clouds, field, tiers, cover])
+  const sky = useMemo(() => (tiers === undefined || (tiers && cover === undefined && !field && !model) ? undefined : skyReading(clouds, field ?? (tiers || model ? nothing : undefined), cover)), [clouds, field, tiers, cover, model])
   const cloudMap = useRef<CloudMap>(undefined)
   // the wind has a source of its own
   const active = rain || clouds, blows = useWind(map, wind)
@@ -87,7 +88,7 @@ function Conditions({ wind, rain, clouds }: { wind: boolean; rain: boolean; clou
       setCover(here)
       // none are drawn until it is known how high they are, or that it isn't to be had
       if (!asked) return
-      const field = around.value ?? forecast.value, at = placeOf({ x, y }, vehiclePlace()), now = held.at(at.x, at.y, ceiling, around.value, () => field && nearest(field, at.x, at.y), (lat, lng) => landAround(lat, lng, groundOf))
+      const field = around.value ?? forecast.value, v = vehiclePlace(), at = placeOf({ x, y }, v), now = (at === v ? overVehicle : held).at(at.x, at.y, ceiling, around.value, () => field && nearest(field, at.x, at.y), (lat, lng) => landAround(lat, lng, groundOf))
       setNear(now)
     }
     const lookUp = async () => {
@@ -157,7 +158,11 @@ function Conditions({ wind, rain, clouds }: { wind: boolean; rain: boolean; clou
         const grid = weatherGrid(...view)
         show(forecast, grid, forecastOf(grid), setField)
       }
-      if (clouds) { void build(); void lookUp() }
+      if (clouds) {
+        void build()
+        void lookUp()
+        void cloudNow().then((got) => { if (!over && got) setModel(got) })
+      }
       cloudAbove()
     }
     let timer: ReturnType<typeof setTimeout> | undefined
@@ -202,17 +207,17 @@ function Conditions({ wind, rain, clouds }: { wind: boolean; rain: boolean; clou
   useEffect(() => {
     const made = cloudMap.current
     if (!made || !shown) return
-    made.set(tiers ?? {}, field ?? undefined, tiers === null)
+    made.set({ tiers: tiers ?? {}, field: field ?? undefined, model, alone: tiers === null })
     // the one object stays, as the layers have it
     const has = weatherSky.get(map)
     if (has) Object.assign(has, shown, { rain })
     else weatherSky.set(map, { ...shown, clouds: made, rain })
     useShownSky.setState({ sky: {
-      tiers: tiers ?? {}, alone: tiers === null, low: shown.low, base: shown.base,
+      tiers: tiers ?? {}, model, alone: tiers === null, low: shown.low, base: shown.base,
       forecast: field ? { left: field.grid.left, top: field.grid.top, step: field.grid.step, size: field.grid.size, cloud: Float32Array.from(field.rows, (r) => r.cloud / 100) } : undefined,
     } })
     repaint(map)
-  }, [map, clouds, shown, tiers, field, rain])
+  }, [map, clouds, shown, tiers, field, model, rain])
 
   const radar = useRadar(map, rain)
   useEffect(() => {
@@ -223,7 +228,7 @@ function Conditions({ wind, rain, clouds }: { wind: boolean; rain: boolean; clou
     return () => useShownRain.setState((s) => (s.rain === mine ? { rain: undefined } : s))
   }, [rain, radar, field])
   const seen = clouds && shown !== undefined
-  const under = field ?? (tiers ? nothing : undefined), wet = field ?? (radar ? nothing : undefined)
+  const under = field ?? (tiers || model ? nothing : undefined), wet = field ?? (radar ? nothing : undefined)
   useLayer(map, 'shadows', useMemo(() => (seen && under ? (id) => {
     const sky = weatherSky.get(map)
     return sky && weatherLayer(map, id, under, { sky })

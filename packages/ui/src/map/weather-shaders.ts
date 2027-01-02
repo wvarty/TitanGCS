@@ -1,3 +1,4 @@
+import { POLAR } from '@tgcs/core/map3d/earth.ts'
 import { OCTAVES, PUFFS, ROUND, STREAKS } from './cloud-pattern.ts'
 import { WIND_COLORS, WIND_LIGHTER } from './wind.ts'
 
@@ -35,10 +36,7 @@ vec3 precipitation(float rate) {
 float wetness(float rate) { return smoothstep(.12,.6,rate)*mix(.42,.85,smoothstep(.5,12.,rate)); }
 `
 
-/**
- * Where a place of a sheet is on the screen (globe.ts layOver): on a globe each goes round it. `front`: less than 0 on its far side, and
- * past once around it.
- */
+/** Where a place of a sheet is on the screen (globe.ts layOver): on a globe each goes round it. `front`: less than 0 on its far side. */
 const overEarth = `
 uniform mat4 place, sphere;
 uniform vec4 facing;
@@ -50,10 +48,23 @@ vec4 put(vec3 p) {
   vec4 plain = place*vec4(p,1.);
   if (turned <= 0.) return plain;
   vec2 m = spot.xy+p.xy*spot.z;
-  float a = (m.x+.5)*6.28318531, t = exp(3.14159265*(1.-2.*clamp(m.y,0.,1.))), d = t*t+1.;
+  float a = (m.x+.5)*6.28318531, t = exp(3.14159265*(1.-2.*clamp(m.y,-1.,2.))), d = t*t+1.;
   vec3 s = vec3(sin(a)*2.*t,t*t-1.,cos(a)*2.*t)/d;
-  front = abs(p.x*spot.z) > .5 ? -1. : dot(s,facing.xyz)+facing.w;
+  front = dot(s,facing.xyz)+facing.w;
   return mix(plain,sphere*vec4(s*(tall.x+p.z*tall.y),1.),turned);
+}
+// Further than once around a globe.
+bool past(vec2 p) { return turned > 0. && abs(p.x*spot.z) > .5; }
+// A sheet's own place on a globe: it ends where it meets itself on the other side. Mercator's map ends at 85 degrees, and in the
+// little that the sheet goes on there it comes all the way to the pole, or there was a hole in it.
+vec2 rounded(vec2 p) {
+  if (turned <= 0.) return p;
+  float y = spot.y+p.y*spot.z, over = max(-y,y-1.);
+  if (over > 0.) {
+    float lat = min(1.5706218,mix(1.48442223,1.57079633,over/${POLAR.toFixed(3)}));
+    y = .5-sign(.5-y)*log(tan(.78539816+.5*lat))/6.28318531;
+  }
+  return vec2(clamp(p.x,-.5/spot.z,.5/spot.z),(y-spot.y)/spot.z);
 }
 // which way on the screen a way from a place goes: on a globe by a longer step, as the card's numbers are short
 vec4 toward(vec3 p, vec3 way) { return turned <= 0. ? place*vec4(way,0.) : (put(p+way*50.)-put(p))/50.; }
@@ -91,7 +102,7 @@ in vec3 position;
 out vec2 local;
 out float near;
 void main() {
-  local = position.xy;
+  local = rounded(position.xy);
   gl_Position = put(vec3(local, surface(local) + lift));
   near = front;
 }`
@@ -160,11 +171,13 @@ void main() {
 // The clouds of the weather as they lie over the world (cloud-map.ts). `p` is
 // a place in the plane that is drawn, `pixel` how much of it a pixel is.
 export const cloudMap = `
-uniform sampler2D noiseMap, cloudField, seen0, seen1, seen2, seen3; // cloud, and whether the satellite saw the place
+uniform sampler2D noiseMap, cloudField, modelCloud, seen0, seen1, seen2, seen3; // cloud, and whether the satellite saw the place
 uniform vec4 octaves[${OCTAVES.length}], streaks[${STREAKS.length}], puffs[${PUFFS.length}], amounts;
 uniform vec3 places[4], fieldAt;
 uniform vec2 worlds; // the world's width in the widest picture and in the forecast, 0 where they are less than all of it
 uniform float alone;
+uniform vec4 modelAt; // where the plane is in Mercator's world, and how far round the model's first column is
+uniform vec2 modelled; // whether the model's cloud is there, and whether the plane is a globe's and goes on to the poles
 vec2 wrapped(vec2 uv, float world) { return world > 0. ? vec2(mod(uv.x-.05,world)+.05,uv.y) : uv; }
 float inside(vec2 uv, float world) {
   vec2 off = abs(uv-.5);
@@ -193,20 +206,25 @@ vec4 look(sampler2D map, vec2 p, vec3 place, float world, float amount, int leve
   if (l > 0.) seen = mix(seen,textureLod(map,at,l+float(level)).rgb,min(l,1.));
   return vec4(seen,w);
 }
-// How much cloud there is, and how much of it is thick: the finest picture of the place, and under it the wider ones.
+// The forecast's cloud: the model's of all the world, from its own latitudes and longitudes, and until that is there the few places' of the view.
+float forecast(vec2 p) {
+  vec2 f = wrapped(p*fieldAt.z + fieldAt.xy, worlds.y), at = modelAt.xy+p*modelAt.z;
+  float n = 3.14159265*(1.-2.*clamp(at.y,-1.,2.)), rows = float(textureSize(modelCloud,0).y);
+  return modelled.x < .5 ? textureLod(cloudField,f,0.).r*inside(f,worlds.y)
+    : textureLod(modelCloud,vec2(at.x-modelAt.w,((.5-atan(.5*(exp(n)-exp(-n)))/3.14159265)*(rows-1.)+.5)/rows),0.).r;
+}
+// How much cloud there is, and how much of it is thick: the finest picture of the place, and under it, and where it sees nothing, the wider ones.
 vec2 coverAt(vec2 p, float pixel) {
   vec3 sum = vec3(0.);
-  float left = 1., asked = 0.;
+  float left = 1., open = 1., beyond = abs(modelAt.y+p.y*modelAt.z-.5)-.5;
   vec4 s = look(seen3,p,places[3],0.,amounts.w,3,pixel);
-  sum += left*s.w*vec3(s.x*s.y,s.y,s.z*s.y); left *= 1.-s.w;
-  if (left > .001) { s = look(seen2,p,places[2],0.,amounts.z,3,pixel); sum += left*s.w*vec3(s.x*s.y,s.y,s.z*s.y); left *= 1.-s.w; }
-  if (left > .001) { s = look(seen1,p,places[1],0.,amounts.y,1,pixel); sum += left*s.w*vec3(s.x*s.y,s.y,s.z*s.y); left *= 1.-s.w; }
-  if (left > .001) { s = look(seen0,p,places[0],worlds.x,amounts.x,0,pixel); sum += left*s.w*vec3(s.x*s.y,s.y,s.z*s.y); left *= 1.-s.w; }
-  asked = max(1.-left,alone);
-  // the forecast stands in where the satellites were asked and don't see, not where they are still to be asked
-  vec2 f = wrapped(p*fieldAt.z + fieldAt.xy, worlds.y);
-  float guess = max(0.,asked-sum.y)*texture(cloudField,f).r*inside(f,worlds.y);
-  return clamp(vec2(sum.x,sum.z)+guess,0.,1.);
+  sum += left*s.w*vec3(s.x*s.y,s.y,s.z*s.y); left *= 1.-s.w*s.y; open *= 1.-s.w;
+  if (left > .001) { s = look(seen2,p,places[2],0.,amounts.z,3,pixel); sum += left*s.w*vec3(s.x*s.y,s.y,s.z*s.y); left *= 1.-s.w*s.y; open *= 1.-s.w; }
+  if (left > .001) { s = look(seen1,p,places[1],0.,amounts.y,1,pixel); sum += left*s.w*vec3(s.x*s.y,s.y,s.z*s.y); left *= 1.-s.w*s.y; open *= 1.-s.w; }
+  if (left > .001) { s = look(seen0,p,places[0],worlds.x,amounts.x,0,pixel); sum += left*s.w*vec3(s.x*s.y,s.y,s.z*s.y); left *= 1.-s.w*s.y; open *= 1.-s.w; }
+  // the forecast stands in where the satellites were asked and don't see, not where they are still to be asked; and past Mercator's ends on a globe alone
+  float asked = modelled.x > .5 && beyond > 0. ? modelled.y*max(amounts.x,alone) : max(1.-open,alone), some = max(0.,asked-sum.y);
+  return clamp(vec2(sum.x,sum.z)+(some > 0. ? some*forecast(p) : 0.),0.,1.);
 }
 // Where all is cloud there are no gaps, and where it ends the last are small, not cut off.
 float threshold(float cover) { return .5 + .225*(sqrt(1.-cover)-sqrt(cover)) - .3*smoothstep(.6,1.,cover) + .18*(1.-smoothstep(0.,.22,cover)); }
@@ -366,7 +384,7 @@ uniform vec3 eye;
 out vec2 local;
 out float level, deep, near; // its height, how far it is into the view, and whether it is on the globe's near side
 void main() {
-  local = position.xy*reach;
+  local = rounded(position.xy*reach);
   vec2 off = local-eye.xy;
   // from under them they come down to the horizon, and no lower
   level = bend > 0. ? max(height-bend*dot(off,off),mix(eye.z,height,.01)) : height;
@@ -547,6 +565,7 @@ float seenOf(vec3 p, vec2 way, float size, vec4 a, float large) {
 vec2 windAt(vec2 p) {
   // from Mercator's plane to the model's own latitudes and longitudes
   vec2 at = eye+p*unit;
+  at.y = clamp(at.y,-1.,2.);
   float n = 3.14159265*(1.-2.*at.y), south = .5-atan(.5*(exp(n)-exp(-n)))/3.14159265;
   vec2 uv = vec2(at.x-.5-cells.z/360.+.5/cells.x,(south*(cells.y-1.)+.5)/cells.y);
   vec2 v = textureLod(now,uv,coarse).xy;
@@ -577,7 +596,9 @@ void main() {
   vec3 at = vec3(r.xy+floor(life)*vec2(.7549,.5698),fract(r.w*13.7)), middle = boxes[level];
   vec2 p = middle.xy+(fract(at.xy-anchors[level].xy)-.5)*size, v = windAt(p);
   float world = eye.y+p.y*unit, speed = length(v);
-  if (world < .004 || world > .996 || speed < .2) return;
+  // on a globe nearly to the poles, where Mercator's places grow ever smaller: from 75 degrees on fewer of them go as far over the ground as there
+  float n = 3.14159265*(1.-2.*clamp(world,-1.,2.)), grows = turned > 0. ? max(1.,.5*(exp(n)+exp(-n))/3.864) : 1.;
+  if (speed < .2 || past(p) || (turned > 0. ? grows > 30. : world < .004 || world > .996) || fract(r.x*53.7+r.y*91.3) > 1./(grows*grows)) return;
   float far = farIn(speed,rate,size), high;
   vec3 off = vec3(0.);
   if (round > .5) {
@@ -610,13 +631,13 @@ void main() {
   else {
     // One that goes away from the eye is drawn longer, back past its beginning: far off nothing would be left of it, and with the
     // wind along the view the upper half of a tilted map had none.
-    float longer = clamp(.5/max(.01,seenOf(vec3(p,high),v/speed,size,a,large)),1.,4.);
+    float longer = clamp(.5/max(.01,seenOf(vec3(p,high),v/speed,size*grows,a,large)),1.,4.);
     // The same steps for all of its points, or each would be on a way of its own where the wind turns. And each as fast as the wind is
     // there: one that came out of calm air into a storm at the pace it began with was thrown back and forth over half an ocean.
     float way = max(.5-.5*longer,phase-(1.-tip)*.5*longer), steps = size*unit > 2e-4 ? 12. : 1.;
-    p += min(0.,way)*far*size*v;
+    p += min(0.,way)*far*size*grows*v;
     for (float i = 0.; i < steps; i++) {
-      float hop = min(1./steps,way-i/steps)*size;
+      float hop = min(1./steps,way-i/steps)*size*grows;
       if (hop <= 0.) break;
       vec2 halfway = windAt(p+.5*hop*v*paceIn(length(v),rate,size));
       p += hop*halfway*paceIn(length(halfway),rate,size);
@@ -629,7 +650,7 @@ void main() {
   // how much of its length is seen: one that comes at the eye would curl if it swayed
   a = put(vec3(p,high));
   if (front < 0. || a.w <= 0.) return;
-  float seenLong = seenOf(vec3(p,high),along,size,a,large);
+  float seenLong = seenOf(vec3(p,high),along,size*grows,a,large);
   vec4 s = sway(gone,r)*smoothstep(.25,.9,seenLong)*swing;
   p += aside*s.x*size/wide;
   vec3 to = vec3(p,high+s.y*size/wide);

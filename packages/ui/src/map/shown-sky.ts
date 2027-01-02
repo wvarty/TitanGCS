@@ -1,6 +1,7 @@
-/** The weather's clouds as the map last showed them, for what else draws the same sky: the simulated vehicles' cameras (sitl/camera). */
+/** The weather's clouds as the map last showed them. The simulated vehicles' cameras have those of their own place, in the same form (sitl/camera/sky.ts). */
 import { create } from 'zustand'
 import type { Tiers } from './cloud-map.ts'
+import type { ModelCloud } from './model-cloud.ts'
 import { rainOf } from './radar.ts'
 import type { RainMap } from './rain-map.ts'
 import { nearest, type Field } from './weather.ts'
@@ -9,6 +10,8 @@ export interface ShownSky {
   tiers: Tiers
   /** the forecast's cloud, 0..1, for where no satellite sees */
   forecast: { left: number; top: number; step: number; size: number; cloud: Float32Array } | undefined
+  /** and the model's, of all the world */
+  model?: ModelCloud | undefined
   /** no satellite answered: it is all the forecast's */
   alone: boolean
   /** how high the clouds are over the ground and over the sea, m */

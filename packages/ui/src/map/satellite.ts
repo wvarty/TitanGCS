@@ -25,6 +25,8 @@ const DEEPEST = 6
 const WIDE = 1 / 16
 /** how low over the horizon a satellite may be, as the sine of its height: where it is the only one, and in a picture of all */
 const LOW = Math.cos(68 * Math.PI / 180), LOWEST = Math.cos(76 * Math.PI / 180)
+/** EUMETSAT's cloud mask ends sooner, and with teeth: it is whole up to here */
+const MASKED = Math.cos(65 * Math.PI / 180)
 /** where two satellites see a place nearly as well as each other, the one goes over into the other */
 const SEAM = 0.08
 /** the visible frame is used beside the infrared one if it is no older than this, in ms */
@@ -34,10 +36,11 @@ const EVERY = 10 * 60_000
 /** a frame older than this is no news, in ms */
 const OLDEST = 3 * 3_600_000
 
+/** `root`: its visible picture has the roots of the brightness, and the others' the brightness itself */
 const satellites: ({ name: string; lng: number } & (Gibs | { workspace: string }))[] = [
   { name: 'Himawari', lng: 140.7, infrared: 'Himawari_AHI_Band13_Clean_Infrared', visible: 'Himawari_AHI_Band3_Red_Visible_1km' },
-  { name: 'GOES-West', lng: -137.2, infrared: 'GOES-West_ABI_Band13_Clean_Infrared', night: 'GOES-West_ABI_GeoColor', visible: 'GOES-West_ABI_Band2_Red_Visible_1km' },
-  { name: 'GOES-East', lng: -75.2, infrared: 'GOES-East_ABI_Band13_Clean_Infrared', night: 'GOES-East_ABI_GeoColor', visible: 'GOES-East_ABI_Band2_Red_Visible_1km' },
+  { name: 'GOES-West', lng: -137.2, infrared: 'GOES-West_ABI_Band13_Clean_Infrared', night: 'GOES-West_ABI_GeoColor', visible: 'GOES-West_ABI_Band2_Red_Visible_1km', root: true },
+  { name: 'GOES-East', lng: -75.2, infrared: 'GOES-East_ABI_Band13_Clean_Infrared', night: 'GOES-East_ABI_GeoColor', visible: 'GOES-East_ABI_Band2_Red_Visible_1km', root: true },
   { name: 'Meteosat', lng: 0, workspace: 'msg_fes' },
   { name: 'Meteosat', lng: 45.5, workspace: 'msg_iodc' },
 ]
@@ -59,16 +62,19 @@ export function coverAt({ left, top, span, size, pixels }: Satellite, x: number,
 
 /** The satellite that sees a place best, none where all of them see it from too low (the poles). */
 export function satelliteFor(lat: number, lng: number) {
-  const best = satellites.reduce((a, b) => (heightOf(b, lat, lng) > heightOf(a, lat, lng) ? b : a))
-  return heightOf(best, lat, lng) > LOW ? best : undefined
+  return satellites.filter((s) => heightOf(s, lat, lng) > Math.max(LOW, lowestOf(s))).sort((a, b) => heightOf(b, lat, lng) - heightOf(a, lat, lng))[0]
 }
+type One = (typeof satellites)[number]
 const heightOf = (s: { lng: number }, lat: number, lng: number) => Math.cos(lat * Math.PI / 180) * Math.cos((lng - s.lng) * Math.PI / 180)
+const lowestOf = (s: One) => ('workspace' in s ? MASKED : LOWEST)
+/** How much of its picture counts where it is so high, 0 to 1: toward its end, from 60 degrees on, it goes over into what there is beside it and under it. */
+const countsAt = (s: One, height: number) => smoothstep(lowestOf(s), lowestOf(s) + ('workspace' in s ? 0.06 : 0.26), height)
 
 /** How much of each satellite's picture a place takes, in the order of `satellites`; they add up to 1, or are all 0 near the poles. */
 export function sharesOf(lat: number, lng: number): number[] {
-  const heights = satellites.map((s) => heightOf(s, lat, lng)), best = Math.max(...heights)
-  if (best < LOWEST) return heights.map(() => 0)
-  const shares = heights.map((h) => Math.max(0, h - best + SEAM)), sum = shares.reduce((a, b) => a + b)
+  const sights = satellites.map((s) => { const h = heightOf(s, lat, lng); return h * countsAt(s, h) }), best = Math.max(...sights)
+  if (best <= 0) return sights.map(() => 0)
+  const shares = sights.map((h) => (h > 0 ? Math.max(0, h - best + SEAM) : 0)), sum = shares.reduce((a, b) => a + b)
   return shares.map((s) => s / sum)
 }
 
@@ -99,14 +105,40 @@ export function temperatures(rgba: ArrayLike<number>, width: number): Float32Arr
   return out
 }
 
-/** The sine of the sun's height over a place, 1 overhead and under 0 by night: to a degree or so, from the day of the year. */
-export function sunOver(time: number, lat: number, lng: number): number {
+type V3 = readonly [number, number, number]
+const dot = (a: V3, b: V3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+/** the way up at a place, from the middle of the Earth: to Greenwich on the equator, 90 degrees east of it, and north */
+const upAt = (lat: number, lng: number): V3 => {
+  const rad = Math.PI / 180, out = Math.cos(lat * rad)
+  return [out * Math.cos(lng * rad), out * Math.sin(lng * rad), Math.sin(lat * rad)]
+}
+/** The way to the sun in the same axes: to a degree or so, from the day of the year. */
+function sunAt(time: number): V3 {
   const rad = Math.PI / 180, days = time / 86_400_000 - 10957.5 // from noon of January 1, 2000
   const mean = (357.53 + 0.9856 * days) * rad, along = (280.46 + 0.9856474 * days + 1.915 * Math.sin(mean) + 0.02 * Math.sin(2 * mean)) * rad
-  const up = Math.asin(Math.sin(23.44 * rad) * Math.sin(along)), right = Math.atan2(Math.cos(23.44 * rad) * Math.sin(along), Math.cos(along))
-  const hour = (280.46 + 360.9856474 * days + lng) * rad - right
-  return Math.sin(lat * rad) * Math.sin(up) + Math.cos(lat * rad) * Math.cos(up) * Math.cos(hour)
+  const right = Math.atan2(Math.cos(23.44 * rad) * Math.sin(along), Math.cos(along))
+  return upAt(Math.asin(Math.sin(23.44 * rad) * Math.sin(along)) / rad, right / rad - 280.46 - 360.9856474 * days)
 }
+/** The sine of the sun's height over a place, 1 overhead and under 0 by night. */
+export const sunOver = (time: number, lat: number, lng: number): number => dot(sunAt(time), upAt(lat, lng))
+
+/** how far a geostationary satellite is from the middle of the Earth, in its radii */
+const OUT = 6.61
+/**
+ * How much the sea shines at a place as a satellite sees it, 0 to 1: as a mirror does, where the sun and the satellite are on
+ * opposite sides. The waves make a wide spot of it, as bright as cloud: 132 of 255 in its middle, 93 where they have to lean by 7.5
+ * degrees, 42 at 12.5 and 16 at 17.5 (Himawari and GOES-East, January 2, 2027, 10:10 UTC).
+ */
+export function glintAt(sun: V3, lat: number, lng: number, satellite: number): number {
+  const up = upAt(lat, lng), over = upAt(0, satellite), to = [OUT * over[0] - up[0], OUT * over[1] - up[1], -up[2]] as const, far = Math.hypot(...to)
+  const half = [to[0] / far + sun[0], to[1] / far + sun[1], to[2] / far + sun[2]] as const, lean = dot(half, up) / Math.hypot(...half)
+  return lean > 0 ? Math.exp((1 - 1 / lean ** 2) / 0.035) : 0
+}
+
+/** the light of the air itself, of 255: as much with the sun low as with it high, over dark sea all that is seen */
+const AIR = 8
+/** How bright a pixel of the visible picture would be with the sun overhead, by how high it is. `root`: the picture has the roots of that. */
+export const overhead = (pixel: number, sun: number, root = false): number => Math.max(0, ((root ? pixel ** 2 / 255 : pixel) - AIR) / Math.max(0.3, sun) + AIR)
 
 /** By night GeoColor paints low cloud and fog blue, where high cloud is gray and lights are orange: how much of it, 0 to 1. */
 export const lowByNight = (red: number, blue: number) => smoothstep(22, 50, blue - red)
@@ -189,7 +221,7 @@ async function tile(layer: string, time: string, level: number, y: number, x: nu
 }
 
 type Tiles = ReturnType<typeof tilesOf>
-type Gibs = { infrared: string; visible: string; night?: string }
+type Gibs = { infrared: string; visible: string; night?: string; root?: boolean }
 /** a frame's time and how much cloud each pixel of the tiles has, and how much that hides the sky, 0 to 1, NaN where nothing was seen */
 type Picture = { time: number; cloud: Float32Array; thick: Float32Array; storm: Float32Array }
 type Air = (x: number, y: number) => number
@@ -294,14 +326,18 @@ async function fromGibs(satellite: Gibs & { lng: number }, air: Air, unsure: num
   const scale = TILE * t.n, degrees = temperatures(got.heat, width)
   // the sun's height, for each few pixels
   const columns = width / STRIDE
-  const heights = Float32Array.from({ length: columns * height / STRIDE }, (_, i) => {
-    const x = (t.x * TILE + (i % columns + 0.5) * STRIDE) / scale, y = (t.y * TILE + (Math.floor(i / columns) + 0.5) * STRIDE) / scale
-    return sunOver(got.time, latOf(y), x * 360 - 180)
-  })
+  const toSun = sunAt(got.time), heights = new Float32Array(columns * height / STRIDE), days = new Float32Array(heights.length)
+  for (let i = 0; i < heights.length; i++) {
+    const lng = (t.x * TILE + (i % columns + 0.5) * STRIDE) / scale * 360 - 180, lat = latOf((t.y * TILE + (Math.floor(i / columns) + 0.5) * STRIDE) / scale)
+    heights[i] = dot(toSun, upAt(lat, lng))
+    // The picture fades out toward dusk, so that there is no line where the infrared alone takes over from it, and where the sea shines it says nothing
+    days[i] = both ? smoothstep(0, 0.3, heights[i]!) * (1 - smoothstep(0.02, 0.25, glintAt(toSun, lat, lng, satellite.lng))) : 0
+  }
   // Small clouds with gaps between them, less than a pixel wide, are only a little brighter than the ground about them: that is the
   // darkest of each 40 km.
   const blocks = width / BLOCK, darkest = new Float32Array(blocks * height / BLOCK).fill(255)
-  const brightAt = (i: number) => got.light[i * 4]! / Math.max(0.3, heights[Math.floor(i / width / STRIDE) * columns + Math.floor(i % width / STRIDE)]!)
+  const cellOf = (i: number) => Math.floor(i / width / STRIDE) * columns + Math.floor(i % width / STRIDE)
+  const brightAt = (i: number) => overhead(got.light[i * 4]!, heights[cellOf(i)]!, satellite.root)
   if (both) for (let i = 0; i < width * height; i++) {
     const b = Math.floor(i / width / BLOCK) * blocks + Math.floor(i % width / BLOCK)
     if (!Number.isNaN(degrees[i]!)) darkest[b] = Math.min(darkest[b]!, brightAt(i))
@@ -318,9 +354,7 @@ async function fromGibs(satellite: Gibs & { lng: number }, air: Air, unsure: num
     const d = degrees[i]!
     if (Number.isNaN(d)) return NaN
     const at = air((t.x * TILE + i % width + 0.5) / scale, (t.y * TILE + Math.floor(i / width) + 0.5) / scale)
-    const height = heights[Math.floor(i / width / STRIDE) * columns + Math.floor(i % width / STRIDE)]!
-    // each picture fades out toward dusk, so that there is no line where the one takes over from the other
-    const day = both ? smoothstep(0, 0.3, height) : 0, bright = got.light[i * 4]! / Math.max(0.3, height)
+    const height = heights[cellOf(i)]!, day = days[cellOf(i)]!, bright = brightAt(i)
     const fog = lowByNight(got.dark[i * 4]!, got.dark[i * 4 + 2]!) * (1 - smoothstep(-0.1, 0.05, height))
     storm[i] = stormOf(d, at)
     const few = day * scattered(bright - darkestAt(i), at - d)
@@ -380,21 +414,28 @@ async function fromEumetsat(workspace: string, t: Tiles, wanted: Wanted, signal:
     storm: cloud.map((c, i) => (infrared.whole && c > 0 ? smoothstep(236, 248, infrared.into[i * 4]!) : 0)) }
 }
 
-/** The pictures of several satellites as one: each place from the one that sees it best, of those that answered. */
-function together(pictures: { index: number; cloud: Float32Array; thick: Float32Array; storm: Float32Array }[], t: Tiles): { cloud: Float32Array; thick: Float32Array; storm: Float32Array } {
+/** The pictures of the satellites as one: each place from the one that sees it best, of those that answered; `sure`: how much they have to say there. */
+function together(pictures: { index: number; cloud: Float32Array; thick: Float32Array; storm: Float32Array }[], t: Tiles) {
   const width = t.across * TILE, scale = TILE * t.n, rad = Math.PI / 180
   const across = pictures.map(({ index }) => Float32Array.from({ length: width }, (_, i) => Math.cos(((t.x * TILE + i + 0.5) / scale * 360 - 180 - satellites[index]!.lng) * rad)))
-  const cloud = new Float32Array(pictures[0]!.cloud.length).fill(NaN), thick = new Float32Array(cloud.length), storm = new Float32Array(cloud.length)
+  const cloud = new Float32Array(pictures[0]!.cloud.length).fill(NaN), thick = new Float32Array(cloud.length), storm = new Float32Array(cloud.length), sure = new Float32Array(cloud.length)
+  const sights = new Float32Array(pictures.length)
   for (let j = 0; j < t.down * TILE; j++) {
     const up = Math.cos(latOf((t.y * TILE + j + 0.5) / scale) * rad)
     for (let i = 0; i < width; i++) {
       const k = j * width + i
-      let best = LOWEST
-      for (let p = 0; p < pictures.length; p++) if (!Number.isNaN(pictures[p]!.cloud[k])) best = Math.max(best, up * across[p]![i]!)
+      let best = 0, most = 0
+      for (let p = 0; p < pictures.length; p++) {
+        const height = up * across[p]![i]!, counts = Number.isNaN(pictures[p]!.cloud[k]) ? 0 : countsAt(satellites[pictures[p]!.index]!, height)
+        best = Math.max(best, sights[p] = height * counts)
+        most = Math.max(most, counts)
+      }
+      if (best <= 0) continue
+      sure[k] = most
       let sum = 0, deep = 0, wild = 0, weight = 0
       for (let p = 0; p < pictures.length; p++) {
-        const share = up * across[p]![i]! - best + SEAM, c = pictures[p]!.cloud[k]!
-        if (share <= 0 || Number.isNaN(c)) continue
+        const share = sights[p]! - best + SEAM, c = pictures[p]!.cloud[k]!
+        if (share <= 0 || sights[p]! <= 0) continue
         sum += share * c
         deep += share * pictures[p]!.thick[k]!
         wild += share * pictures[p]!.storm[k]!
@@ -403,7 +444,7 @@ function together(pictures: { index: number; cloud: Float32Array; thick: Float32
       if (weight > 0) { cloud[k] = sum / weight; thick[k] = deep / weight; storm[k] = wild / weight }
     }
   }
-  return { cloud, thick, storm }
+  return { cloud, thick, storm, sure }
 }
 
 /**
@@ -428,16 +469,13 @@ export async function loadSatellite(grid: Grid, rows: Reading[] | undefined, sig
   const loaded = await Promise.all(satellites.map((s, i) => load(s, i).catch(() => undefined)))
   const pictures = loaded.filter((p) => p !== undefined)
   if (!pictures.length) return
-  const { cloud, thick, storm } = one ? pictures[0]! : together(pictures, t)
+  const { cloud, thick, storm, sure } = together(pictures, t)
   // the picture without what the tiles have around it
   const size = Math.min(1024, Math.max(32, Math.ceil(t.span * scale))), pixels = new Uint8Array(size * size * 4)
-  // how high the best satellite is over a row and a column
-  const up = Float32Array.from({ length: size }, (_, j) => heightOf({ lng: 0 }, latOf(t.top + (j + 0.5) / size * t.span), 0))
-  const over = Float32Array.from({ length: size }, (_, i) => Math.max(...satellites.map((s) => heightOf(s, 0, (t.left + (i + 0.5) / size * t.span) * 360 - 180))))
   for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
     const x = (t.left + (i + 0.5) / size * t.span) * scale - t.x * TILE - 0.5, y = (t.top + (j + 0.5) / size * t.span) * scale - t.y * TILE - 0.5
     const x0 = Math.floor(x), y0 = Math.floor(y)
-    let sum = 0, deep = 0, wild = 0, seen = 0
+    let sum = 0, deep = 0, wild = 0, seen = 0, counts = 0
     for (const [m, n, w] of [[x0, y0, (x0 + 1 - x) * (y0 + 1 - y)], [x0 + 1, y0, (x - x0) * (y0 + 1 - y)], [x0, y0 + 1, (x0 + 1 - x) * (y - y0)], [x0 + 1, y0 + 1, (x - x0) * (y - y0)]] as const) {
       const k = Math.min(height - 1, Math.max(0, n)) * width + Math.min(width - 1, Math.max(0, m))
       if (Number.isNaN(cloud[k])) continue
@@ -445,13 +483,13 @@ export async function loadSatellite(grid: Grid, rows: Reading[] | undefined, sig
       deep += thick[k]! * w
       wild += storm[k]! * w
       seen += w
+      counts += sure[k]! * w
     }
     pixels[(j * size + i) * 4] = seen > 0 ? Math.round(255 * sum / seen) : 0
     pixels[(j * size + i) * 4 + 2] = seen > 0 ? Math.round(255 * deep / seen) : 0
     pixels[(j * size + i) * 4 + 3] = seen > 0 ? Math.round(255 * wild / seen) : 0
-    // toward the poles it goes over into the forecast
-    if (wide) seen *= smoothstep(LOWEST, LOWEST + 0.12, up[j]! * over[i]!)
-    pixels[(j * size + i) * 4 + 1] = Math.round(255 * seen)
+    // toward the poles, and where a picture ends, it goes over into the forecast
+    pixels[(j * size + i) * 4 + 1] = Math.round(255 * counts)
   }
   const frames = pictures.map((p) => ({ name: p.satellite.name, source: 'workspace' in p.satellite ? 'EUMETSAT' : 'NASA GIBS', utc: zulu(p.time).slice(11, 16) }))
   // the two Meteosats have one name, and mostly one time

@@ -59,8 +59,10 @@ test('weather fields on the map survive the tilt and stop when disabled', async 
     winds++
     const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }
     const at = (i: number) => i * both.length / 2, high = at(2 * levels.length)
-    if (!route.request().url().endsWith('.idx')) return route.fulfill({ status: 206, body: route.request().headers()['range']!.startsWith(`bytes=${high}-`) ? message(1500) : route.request().headers()['range']!.startsWith(`bytes=${high + 124}-`) ? message(0) : both, headers })
-    return route.fulfill({ body: levels.flatMap((l, i) => [`${2 * i + 1}:${at(2 * i)}:d=1:UGRD:${l}:x:`, `${2 * i + 2}:${at(2 * i + 1)}:d=1:VGRD:${l}:x:`]).join('\n') + `\n97:${high}:d=1:HGT:cloud ceiling:x:\n98:${high + 124}:d=1:HGT:surface:x:\n99:${high + 248}:d=1:HGT:x:x:\n`, headers })
+    // how high the clouds are, the ground, and how much cloud there is
+    const others = [1500, 0, 50], from = Number(/\d+/.exec(route.request().headers()['range'] ?? '')?.[0])
+    if (!route.request().url().endsWith('.idx')) return route.fulfill({ status: 206, body: from >= high ? message(others[(from - high) / 124]!) : both, headers })
+    return route.fulfill({ body: levels.flatMap((l, i) => [`${2 * i + 1}:${at(2 * i)}:d=1:UGRD:${l}:x:`, `${2 * i + 2}:${at(2 * i + 1)}:d=1:VGRD:${l}:x:`]).join('\n') + `\n97:${high}:d=1:HGT:cloud ceiling:x:\n98:${high + 124}:d=1:HGT:surface:x:\n99:${high + 248}:d=1:TCDC:entire atmosphere:x:\n100:${high + 372}:d=1:HGT:x:x:\n`, headers })
   })
   const toggle = async (...kinds: string[]) => {
     await page.getByRole('button', { name: 'Map settings' }).click()
@@ -191,8 +193,8 @@ test('weather fields on the map survive the tilt and stop when disabled', async 
     await page.waitForTimeout(1000)
     await shot(page, `weather-${quality.toLowerCase()}`)
   }
-  // an index and a piece for each height, once, and for the height of the clouds and the ground
-  expect(winds).toBeLessThanOrEqual(22)
+  // an index and a piece for each height, once, and for the clouds, their height and the ground
+  expect(winds).toBeLessThanOrEqual(24)
   // the service allows 100 a minute
   expect(radar).toBeLessThan(100)
   expect(errors).toEqual([])

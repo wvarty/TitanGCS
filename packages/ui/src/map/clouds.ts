@@ -242,7 +242,7 @@ class Clouds implements CustomLayerInterface {
       const above = Math.max(0, -under)
       u.fog.value.set(Math.max(range.start * far, 3 * above) * meter / reach, Math.max(range.end * far, 9 * above) * meter / reach, tilted)
       u.fogColor.value.set(...(rgbOf('map.sky3d.horizon').map((v) => (v * 0.5 + 127.5) / 255) as [number, number, number]))
-      clouds.lay(u, c.x, c.y, reach, now)
+      clouds.lay(u, c.x, c.y, reach, now, earth.turned > 0)
       const rain = weatherRain.get(map)
       if (rain) rain.lay(u, c.x, c.y, reach)
       else u.heard.value.set(0, 0, 0)

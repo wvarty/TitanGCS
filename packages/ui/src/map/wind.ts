@@ -87,12 +87,15 @@ export function half(value: number): number {
   return e <= 0 ? 0 : ((b >>> 16) & 0x8000) | (e >= 31 ? 0x7bff : (e << 10) | ((b >>> 13) & 1023))
 }
 
+/** Whether a field is of the whole world, from pole to pole. */
+export const isWorld = ({ width, height, step, north }: GribField): boolean => north === 90 && Math.abs(width * step - 360) <= step / 2 && Math.abs((height - 1) * step - 180) <= step / 2
+
 /** `west` is the longitude of the first column; the rows go from pole to pole */
 export interface WindMap { width: number; height: number; west: number; pixels: Uint16Array }
 /** The wind as a picture, east and south in m/s as half floats. The places stay the model's own: to lay it on Mercator's plane first would blur it. */
 export function pictureOf(east: GribField, north: GribField): WindMap {
-  const { width, height, west, step } = east, pixels = new Uint16Array(width * height * 2)
-  if (north.width !== width || north.height !== height || east.north !== 90 || Math.abs(width * step - 360) > step / 2 || Math.abs((height - 1) * step - 180) > step / 2) throw new RangeError('this wind is not of the whole world')
+  const { width, height, west } = east, pixels = new Uint16Array(width * height * 2)
+  if (north.width !== width || north.height !== height || !isWorld(east)) throw new RangeError('this wind is not of the whole world')
   for (let i = 0; i < width * height; i++) {
     pixels[i * 2] = half(east.values[i]!)
     pixels[i * 2 + 1] = half(-north.values[i]!)

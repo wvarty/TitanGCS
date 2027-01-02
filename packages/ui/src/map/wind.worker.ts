@@ -1,11 +1,13 @@
-/** Fetches and unpacks the wind and the height of the clouds, away from the interface: a million places at a time. */
+/** Fetches and unpacks the wind, the clouds and their height, away from the interface: a million places at a time. */
 import { readGrib2 } from '@tgcs/core/weather/grib2.ts'
 import { ceilingOf, type CeilingMap } from './ceiling.ts'
+import { modelCloudOf, type ModelCloud } from './model-cloud.ts'
 import { fieldIn, filesFor, HEIGHTS, pictureOf, pieceOf, STEP, type WindMap } from './wind.ts'
 
-/** the wind at one of HEIGHTS, or without one the height of the clouds */
-export interface AskWind { id: number; height?: number; time: number }
-export interface GotWind { id: number; map?: WindMap | CeilingMap }
+/** the wind at one of HEIGHTS, the height of the clouds, or how much cloud there is */
+export type Asked = number | 'ceiling' | 'cloud'
+export interface AskWind { id: number; what: Asked; time: number }
+export interface GotWind { id: number; map?: WindMap | CeilingMap | ModelCloud }
 
 const NAME = 'weather-wind'
 const keyOf = (level: string, time: number) => `https://noaa-gfs-bdp-pds.s3.amazonaws.com/kept?level=${encodeURIComponent(level)}&time=${time}`
@@ -51,7 +53,16 @@ async function wind(height: number, time: number): Promise<WindMap | undefined> 
   return undefined
 }
 
-async function clouds(time: number): Promise<CeilingMap | undefined> {
+async function cloud(time: number): Promise<ModelCloud | undefined> {
+  for (let i = 0; i <= BACK; i++) {
+    const bytes = await piece('total cloud', (index) => fieldIn(index, 'TCDC', 'entire atmosphere'), time - i * STEP, i > 0).catch(() => undefined)
+    const total = bytes && readGrib2(bytes)[0]
+    if (total) return modelCloudOf(total)
+  }
+  return undefined
+}
+
+async function ceilings(time: number): Promise<CeilingMap | undefined> {
   const land = await piece('surface', (index) => fieldIn(index, 'HGT', 'surface'), time, false, true), ground = land && readGrib2(land)[0]
   if (!ground) return undefined
   for (let i = 0; i <= BACK; i++) {
@@ -63,7 +74,8 @@ async function clouds(time: number): Promise<CeilingMap | undefined> {
 }
 
 onmessage = ({ data }: MessageEvent<AskWind>) => {
-  void (data.height === undefined ? clouds(data.time) : wind(data.height, data.time)).catch(() => undefined).then((map) => {
-    postMessage({ id: data.id, ...(map && { map }) } satisfies GotWind, { transfer: !map ? [] : 'pixels' in map ? [map.pixels.buffer] : [map.heights.buffer, map.ground.buffer] })
+  const { what, time } = data
+  void (what === 'ceiling' ? ceilings(time) : what === 'cloud' ? cloud(time) : wind(what, time)).catch(() => undefined).then((map) => {
+    postMessage({ id: data.id, ...(map && { map }) } satisfies GotWind, { transfer: !map ? [] : 'pixels' in map ? [map.pixels.buffer] : 'cloud' in map ? [map.cloud.buffer] : [map.heights.buffer, map.ground.buffer] })
   })
 }
