@@ -14,7 +14,7 @@ import { HEIGHT, IMAGE, mercator, TILE } from './layers.ts'
 import { DROP_FLOATS, MOST_DROPS } from './lens.ts'
 import { Daylight, PLAIN, type Time } from './light.ts'
 import { NOISE, noisePicture } from './noise.ts'
-import { RainOnLens, streakFragment, streakVertex, waterFragment, waterVertex, wetFragment, type Rain } from './rain.ts'
+import { rainIn, RainOnLens, streakFragment, streakVertex, waterFragment, waterVertex, wetFragment, type Rain } from './rain.ts'
 import * as shaders from './shaders.ts'
 import type { TileStore } from './tiles.ts'
 
@@ -290,12 +290,12 @@ export class Renderer {
     this.#drift[1] += wind[1] * dt
     const light = this.#light = this.#daylight.at(this.#shared.time, view), sun = light.sun
     const above = alt - this.#ground
-    // none of it is over the clouds it falls from
     // the clouds made up are the map's, in its light, and with Time of day Off its own: over the ground here, and with the simulator's wind
     const own = this.#shared.time.kind === OFF, made = own ? this.#ground + MADE_BASE : madeBase(view.home ?? this.#ground, alt), cam = [(here.x - this.#anchor.x) * meters, (this.#anchor.y - here.y) * meters] as const
     const base = this.#shared.clouds.sky?.base ?? made, wet = this.#rain
-    wet.step(dt, alt < base ? rain : { ...rain, rate: 0, own: 0 }, { x: cam[0], y: cam[1], alt }, axes, view.shake, w / h)
-    const thick = this.#air = eased(this.#air, alt < base ? air : { ...air, rain: 0 }, dt)
+    const falls = rainIn(rain, alt, base, this.#shared.clouds.clear)
+    wet.step(dt, falls, { x: cam[0], y: cam[1], alt }, axes, view.shake, w / h)
+    const thick = this.#air = eased(this.#air, falls.rate > 0 ? air : { ...air, rain: 0 }, dt)
     const common: Values = {
       // the fog's foot is no higher than the ground the vehicle flies over
       u_rain: [wet.gray, thick.rain], u_air: thick.clear, u_fog: [thick.fog, thick.thins, Math.min(thick.foot, view.home ?? this.#ground), foggyOf(thick.fog + thick.rain)], u_sun: sun, u_sunlight: light.sunlight, u_sun_flat: light.flat, u_disc: light.disc, u_sky_top: light.top, u_sky_toward: light.toward, u_sky_away: light.away, u_cloudlight: light.clouds, u_cam: [...cam, alt], u_noise: 0,

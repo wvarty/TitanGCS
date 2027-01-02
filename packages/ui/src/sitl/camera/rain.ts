@@ -158,11 +158,20 @@ void main() {
 export interface Rain {
   /** mm/h */
   rate: number
-  /** how much of it is of the camera's own slider, which brings a sky of its own: under the map's rain the sky and the light are the map's */
+  /** how gray a sky it brings, as rain of so many mm/h does: that of the camera's own slider, and in the clouds any. Under them the map's rain has the map's sky and light */
   own: number
   /** where the air goes, m/s to the east and north */
   wind: readonly [number, number]
 }
+/** how far up from their foot the clouds go that it rains from, m, and how gray it is in them, in the lightest rain too (gray) */
+const THICK = 2000, MURK = 6
+/**
+ * The rain at a height, in meters, with the clouds' foot at `base`. Rain clouds are thick: it rains in them too, out of a gray sky,
+ * and over them it is dry. They are drawn as a sheet, and a hill that stood out of it was in the sun. `clear`: there are no clouds to be in.
+ */
+export const rainIn = (rain: Rain, alt: number, base: number, clear: boolean): Rain =>
+  alt >= base + THICK ? { ...rain, rate: 0, own: 0 } : alt < base || clear ? rain : { ...rain, own: Math.max(rain.own, Math.min(MURK, 20 * rain.rate)) }
+
 type Vec3 = [number, number, number]
 /** how fast drops fall, m/s, and how long the shutter is open in such light, s */
 const FALLS = 6.5, SHUTTER = 1 / 110
@@ -207,7 +216,7 @@ export class RainOnLens {
     this.water.step(dt, { rate: this.rate, drops: seen(this.#by), air: seen(air), down: [-axes[0][2], -axes[1][2]], shake, wide })
     this.count = this.water.write(this.instances)
   }
-  /** How much of the sky is rain cloud: the slider's. It takes no light on the way: how far one sees is Fog / haze's alone (map/air.ts), or from high up nothing was seen in it. */
+  /** How much of the sky is rain cloud. It takes no light on the way: how far one sees is Fog / haze's alone (map/air.ts), or from high up nothing was seen in it. */
   get gray(): number { return 1 - Math.exp(-this.#own / 1.2) }
   get streaks(): number { return this.rate > 0.05 ? Math.min(STREAKS, Math.round(1200 + 900 * Math.sqrt(this.rate))) : 0 }
   get falling(): Values { return { u_gone: this.#gone, u_go: this.#by.map((v) => v * SHUTTER) } }

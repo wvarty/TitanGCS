@@ -4,7 +4,7 @@ import { rainSeen } from '../../src/map/rain-map.ts'
 import { rainAt } from '../../src/map/shown-sky.ts'
 import { nothing } from '../../src/map/weather.ts'
 import { DROP_FLOATS, dropsIn, LensWater, MOST_DROPS, type Weather } from '../../src/sitl/camera/lens.ts'
-import { RainOnLens } from '../../src/sitl/camera/rain.ts'
+import { rainIn, RainOnLens } from '../../src/sitl/camera/rain.ts'
 
 const hover: Weather = { rate: 30, drops: [0, -6.5, 0], air: [0, 0, 0], down: [0, -1], shake: false, wide: 16 / 9 }
 const fast: Weather = { ...hover, drops: [0, -6.5, 25], air: [0, 0, 25] }
@@ -86,6 +86,19 @@ it('begins and ends over a few seconds, and leaves the camera as it was', () => 
   expect(rain.gray).toBe(0)
   go(90, 0)
   expect([rain.count, rain.streaks, rain.gray]).toEqual([0, 0, 0])
+})
+
+it('falls in the clouds too, out of a gray sky, and not over them', () => {
+  const rain = { rate: 2.6, own: 0, wind: [3, 0] as const }, at = (alt: number, clear = false) => rainIn(rain, alt, 280, clear)
+  // under them the sky is the map's
+  expect(at(100)).toEqual(rain)
+  // a hill that stands out of the sheet they are drawn as
+  for (const alt of [454, 2000]) expect(at(alt)).toEqual({ ...rain, own: 6 })
+  // without rain they are only what is drawn of them
+  expect(rainIn({ ...rain, rate: 0 }, 454, 280, false).own).toBe(0)
+  expect(at(2400)).toEqual({ ...rain, rate: 0 })
+  // with Clouds off there are none to be in
+  expect(at(454, true)).toEqual(rain)
 })
 
 it('is as hard as the map has it: the radar’s, and the forecast’s where no radar sees', () => {
