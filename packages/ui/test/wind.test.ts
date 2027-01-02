@@ -29,6 +29,8 @@ it('keeps the weather over the imagery, also after that was exchanged', () => {
   expect(outOfPlace(['atmosphere', 'sun-glare', 'clouds', 'scene-3d'])).toEqual({ ids: ['atmosphere', 'clouds', 'sun-glare'], before: 'scene-3d' })
   expect(outOfPlace(['fog', 'clouds', 'rain-1', 'scene-3d'])).toEqual({ ids: ['clouds', 'fog', 'rain-1'], before: 'scene-3d' })
   expect(outOfPlace(['ground', 'shadows-3', 'clouds', 'atmosphere', 'vehicle-models'])).toEqual({ ids: ['atmosphere', 'shadows-3', 'clouds'], before: 'vehicle-models' })
+  // and the ground round the poles under that
+  expect(outOfPlace(['ground', 'atmosphere', 'clouds', 'poles'])).toEqual({ ids: ['poles', 'atmosphere', 'clouds'], before: undefined })
   // the rain shows over the clouds
   expect(outOfPlace(['ground', 'rain-3', 'clouds', 'wind', 'base:2'])).toEqual({ ids: ['clouds', 'rain-3', 'wind'], before: undefined })
   expect(outOfPlace(['wind', 'base:2', 'clouds', 'vehicle-models'])).toEqual({ ids: ['clouds', 'wind'], before: 'vehicle-models' })

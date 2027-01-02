@@ -29,6 +29,18 @@ export const fogVertex = (source: string): string | undefined =>
   source.includes(TERRAIN.vertexOut) && source.includes(TERRAIN.vertexEnd)
     ? source.replace(TERRAIN.vertexOut, `${TERRAIN.vertexOut}out highp vec2 v_tgcs_fog;`).replace(TERRAIN.vertexEnd, `${TERRAIN.vertexEnd.slice(0, -1)}v_tgcs_fog=vec2(gl_Position.w,ele);}`)
     : undefined
+/** The air over `fragColor`, a place on the ground, as the lines of a shader that has fogFragment's own values (airValues). */
+export const AIR_OVER = ''
+  + 'highp float tgcsP=v_tgcs_fog.y*u_tgcs_fog.z,tgcsE=u_tgcs_fog.w*u_tgcs_fog.z,tgcsUp=tgcsE-tgcsP;'
+  + 'highp float tgcsMean=abs(tgcsUp)>0.001?(exp(-tgcsP)-exp(-tgcsE))/tgcsUp:exp(-tgcsP);'
+  + 'highp float tgcsAir=v_tgcs_fog.x*u_tgcs_fog.x*u_tgcs_fog.y*tgcsMean*u_tgcs_fog_color.a;'
+  + `vec3 tgcsKeep=exp(-tgcsAir*${DIMS});`
+  + 'fragColor.rgb=fragColor.rgb*tgcsKeep+u_tgcs_fog_color.rgb*fragColor.a*(1.0-tgcsKeep);'
+  // Toward where the map stops drawing it, the ground goes all into the air's color: its edge is not seen against the sky.
+  // Only what is looked at near level, which is where that edge is: from above the map's far end is just past the ground
+  // itself, and all of it would go (the sine of the look below level, from 10 to 20 degrees)
+  + 'highp float tgcsDown=(u_tgcs_fog.w-v_tgcs_fog.y)/max(v_tgcs_fog.x*u_tgcs_fog.x,1.0);'
+  + 'fragColor.rgb=mix(fragColor.rgb,u_tgcs_fog_color.rgb*fragColor.a,smoothstep(u_tgcs_edge.x,u_tgcs_edge.y,v_tgcs_fog.x)*(1.0-smoothstep(0.17,0.34,tgcsDown))*u_tgcs_fog_color.a);'
 /**
  * The ground's fragment shader with the air. u_tgcs_fog: meters in a unit, 1 / reach, 1 / height, the eye's height (Air); its
  * color's alpha 0 is none. The air's thickness falls as e^(-h / height), so its mean from the eye to a point is
@@ -38,16 +50,7 @@ export const fogFragment = (source: string): string | undefined =>
   source.includes(TERRAIN.fragmentIn) && source.includes(TERRAIN.fragmentEnd)
     ? source.replace(TERRAIN.fragmentIn, `in highp vec2 v_tgcs_fog;uniform highp vec4 u_tgcs_fog;uniform vec4 u_tgcs_fog_color;uniform highp vec2 u_tgcs_edge;${TERRAIN.fragmentIn}`)
       .replace(TERRAIN.fragmentEnd, `${TERRAIN.fragmentEnd.slice(0, -1)}`
-        + 'highp float tgcsP=v_tgcs_fog.y*u_tgcs_fog.z,tgcsE=u_tgcs_fog.w*u_tgcs_fog.z,tgcsUp=tgcsE-tgcsP;'
-        + 'highp float tgcsMean=abs(tgcsUp)>0.001?(exp(-tgcsP)-exp(-tgcsE))/tgcsUp:exp(-tgcsP);'
-        + 'highp float tgcsAir=v_tgcs_fog.x*u_tgcs_fog.x*u_tgcs_fog.y*tgcsMean*u_tgcs_fog_color.a;'
-        + `vec3 tgcsKeep=exp(-tgcsAir*${DIMS});`
-        + 'fragColor.rgb=fragColor.rgb*tgcsKeep+u_tgcs_fog_color.rgb*fragColor.a*(1.0-tgcsKeep);'
-        // Toward where the map stops drawing it, the ground goes all into the air's color: its edge is not seen against the sky.
-        // Only what is looked at near level, which is where that edge is: from above the map's far end is just past the ground
-        // itself, and all of it would go (the sine of the look below level, from 10 to 20 degrees)
-        + 'highp float tgcsDown=(u_tgcs_fog.w-v_tgcs_fog.y)/max(v_tgcs_fog.x*u_tgcs_fog.x,1.0);'
-        + 'fragColor.rgb=mix(fragColor.rgb,u_tgcs_fog_color.rgb*fragColor.a,smoothstep(u_tgcs_edge.x,u_tgcs_edge.y,v_tgcs_fog.x)*(1.0-smoothstep(0.17,0.34,tgcsDown))*u_tgcs_fog_color.a);}')
+        + `${AIR_OVER}}`)
     : undefined
 /**
  * The sky's fragment shader with the air's color under the line it ends at, u_tgcs_under of it. The ground is drawn over it,
@@ -60,6 +63,12 @@ export const skyUnder = (source: string): string | undefined =>
   source.includes(SKY.fragmentIn) && source.includes(SKY.fragmentOver)
     ? source.replace(SKY.fragmentIn, `uniform float u_tgcs_under;${SKY.fragmentIn}`).replace(SKY.fragmentOver, `${SKY.fragmentOver} else {fragColor=u_horizon_color*u_tgcs_under;}`)
     : undefined
+
+/** What a shader with the air in it is given: u_tgcs_fog, u_tgcs_fog_color and u_tgcs_edge. */
+export function airValues(air: Air | undefined): { fog: [number, number, number, number]; color: [number, number, number, number]; edge: [number, number] } {
+  const far = air && Number.isFinite(air.far) && air.far > 0 ? air.far : 1e30
+  return { fog: [air?.metersPerUnit ?? 0, air?.invReach ?? 0, air?.invHeight ?? 0, air?.eye ?? 0], color: [...(air?.color ?? [0, 0, 0] as const), air?.amount ?? 0], edge: [far * EDGE_FROM, far * EDGE_TO] }
+}
 
 const hooked = new WeakSet<WebGL2RenderingContext>()
 /**
@@ -106,10 +115,9 @@ export function hookFog(map: GlMap, airNow: () => Air | undefined): void {
     if (under) gl.uniform1f(under, look()?.under ?? 0)
     const at = program && places.get(program)
     if (!at) return
-    const air = look()
-    gl.uniform4f(at.fog, air?.metersPerUnit ?? 0, air?.invReach ?? 0, air?.invHeight ?? 0, air?.eye ?? 0)
-    gl.uniform4f(at.color, air?.color[0] ?? 0, air?.color[1] ?? 0, air?.color[2] ?? 0, air?.amount ?? 0)
-    const far = air && Number.isFinite(air.far) && air.far > 0 ? air.far : 1e30
-    gl.uniform2f(at.edge, far * EDGE_FROM, far * EDGE_TO)
+    const { fog, color, edge } = airValues(look())
+    gl.uniform4f(at.fog, ...fog)
+    gl.uniform4f(at.color, ...color)
+    gl.uniform2f(at.edge, ...edge)
   }
 }

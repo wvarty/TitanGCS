@@ -23,6 +23,7 @@ import { drawInSight, mapSight, setMapSight } from './sight.ts'
 import { blenderControls, deepest, dress, isDriven, level, placeOf, setDeepest, viewZoom, zoomBy } from './camera.ts'
 import { addClouds } from './clouds.ts'
 import { scaleBar } from './scale.ts'
+import { addPoles, paintPoles } from './poles.ts'
 import { addStars } from './stars.ts'
 import { sky } from './sky.ts'
 import { forget } from './terrain.ts'
@@ -240,7 +241,7 @@ export function MapView({ provider = '', opens, remember: kept = 'maplast', tilt
     })
     const controls = tilts ? [blenderControls(m), rightAsMiddle(m.getCanvasContainer())] : []
     m.once('style.load', () => {
-      if (tilts) { dress(m, !cloudless); addStars(m) }
+      if (tilts) { dress(m, !cloudless); addStars(m); addPoles(m) }
       // Limited's rain lies under the map's lines too
       else if (tilt) addClouds(m, false)
       setMap(m)
@@ -312,6 +313,7 @@ export function MapView({ provider = '', opens, remember: kept = 'maplast', tilt
       }),
     })
     setDeepest(map, Math.min(23, chosen.maxZoom + 3))
+    paintPoles(map, chosen)
   }, [map, chosen])
   const globe = useGlobe() && tilts
   useEffect(() => {

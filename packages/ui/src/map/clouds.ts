@@ -36,6 +36,7 @@ import { Lightning } from './lightning.ts'
 import { RainMap, weatherRain } from './rain-map.ts'
 import { earthOf, earthUniforms, horizonOf, layOver } from './globe.ts'
 import { groundDepthOf } from './internals.ts'
+import { POLES } from './poles.ts'
 import { STARS } from './stars.ts'
 import type { Reading } from './weather.ts'
 import { isReady, rendererOf } from './scene3d.ts'
@@ -309,14 +310,14 @@ const maps = new WeakSet<GlMap>()
 /** what else is drawn at a height, in MapLibre's own picture: seen before the clouds, so drawn after them */
 export const OVER = ['vehicle-models', 'scene-3d']
 /**
- * What is to be moved so that the weather lies in its order right under the first of OVER, or last of all: the sky and the air
+ * What is to be moved so that the weather lies in its order right under the first of OVER, or last of all: the ground round the poles, the sky and the air
  * before the ground, the clouds' shadows on it, the clouds, the fog before them, the rain, the wind over them, and the sun's glare over all of it.
  * Imagery that is loaded or exchanged goes on top of them otherwise.
  */
 export function outOfPlace(order: readonly string[]): { ids: string[]; before: string | undefined } | undefined {
   const before = order.find((id) => OVER.includes(id)), has = (id: string) => order.filter((o) => o === id)
   const some = (name: string) => order.filter((id) => id.startsWith(name))
-  const ids = [...has(ATMOSPHERE), ...has(STARS), ...some('shadows-'), ...has('clouds'), ...has(FOG_LAYER), ...some('rain-'), ...has('wind'), ...has(GLARE)]
+  const ids = [...has(POLES), ...has(ATMOSPHERE), ...has(STARS), ...some('shadows-'), ...has('clouds'), ...has(FOG_LAYER), ...some('rain-'), ...has('wind'), ...has(GLARE)]
   const end = before === undefined ? order.length : order.indexOf(before)
   return ids.every((id, i) => order[end - ids.length + i] === id) ? undefined : { ids, before }
 }
