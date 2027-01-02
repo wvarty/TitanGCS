@@ -61,6 +61,8 @@ export class Link {
   readonly vehicles = new Map<string, Vehicle>()
   readonly parser = new FrameParser()
   readonly signLinkId = Math.floor(Math.random() * 256)
+  /** something came that is signed with none of the keys there are */
+  #unknownKey = false
   readonly clock: () => number
   state: LinkState = 'closed'
   error: string | undefined
@@ -185,13 +187,20 @@ export class Link {
           if (vehicle.radio && [...seen.values()].some((o) => !o.v.radio)) return
           if ((s.n >= 2 && vehicle.compid === 1) || s.n >= 4) resolve(vehicle)
         })
-        const deadline = this.clock() + this.config.connectTimeout * 1000
+        // A port that vehicles send to is listened on until it is canceled: a vehicle may be switched on much later
+        const began = this.clock(), limit = this.config.connectTimeout * 1000, udp = /^(?:native:)?(udpcl|udp):/.exec(t.id)?.[1]
+        let deadline = udp === 'udp' ? Infinity : began + limit
         signal?.addEventListener('abort', () => reject(new CancelledError()), { once: true })
         const closedOff = this.onClosed((why) => reject(new LinkError(why ?? 'Disconnected')))
         this.#offs.push(closedOff)
         timer = setInterval(() => {
-          const left = deadline - this.clock()
-          onProgress?.({ percent: -1, text: `Trying to connect. Timeout in ${Math.max(0, Math.round(left / 1000))}` })
+          const now = this.clock()
+          if (deadline === Infinity && this.bytesIn > 0) deadline = now + limit
+          const left = deadline - now
+          onProgress?.({
+            percent: -1,
+            text: left < Infinity ? `Trying to connect. Timeout in ${Math.max(0, Math.round(left / 1000))}` : now - began < limit ? 'Waiting for packets' : 'Nothing heard yet. Check the firewall.',
+          })
           // a SLCAN adapter answers in "T..." lines
           if (this.textLines.some((l) => /^T[0-9A-Z]{9,32}$/.test(l)))
             return reject(new LinkError('This appears to be a CAN port, please use the DroneCAN screen'))
@@ -199,6 +208,9 @@ export class Link {
             const text = this.textLines.length ? `\n${this.textLines.join('\n')}` : ''
             reject(new TimeoutError(seen.size
               ? `Only one heartbeat was read from this port.${text}`
+              : this.#unknownKey ? 'The vehicle signs its messages. Add its key in MAVLink Signing.'
+              : udp === 'udp' ? 'No heartbeat packets received. Check what is sent to this port.'
+              : udp ? 'No heartbeat packets received. Check the address, the port and the firewall.'
               : `No heartbeat packets received. Check the baud rate and setup. Two valid heartbeats are needed to connect.${text}`))
           } else this.#heartbeat()
         }, 1000)
@@ -417,7 +429,10 @@ export class Link {
   handle(frame: MavFrame): void {
     const v = this.vehicle(frame.sysid, frame.compid, frame.seq)
     if (frame.bytes[0] === STX2) v.mavlinkv2 = true
-    if (frame.signature && !this.playback && !this.#checkSignature(frame, v)) return
+    if (frame.signature && !this.playback && !this.#checkSignature(frame, v)) {
+      this.#unknownKey = true
+      return
+    }
     this.#raw.emit(frame.bytes)
     const gcs = this.config.gcsSysid
     if (!this.playback && frame.targetSystem !== undefined && !frame.isTargetedTo(gcs, GCS_COMPONENT)) return

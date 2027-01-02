@@ -42,6 +42,8 @@ export interface ConnectEvents {
   usbWaiting: { path: string; description: string }
   /** Something to connect to was found: the main window connects. */
   connectFound: { transport: TransportSpec; label: string; description: string; by: 'usb' | 'list' }
+  /** The UDP ports of the list that something else has: nothing connects there by itself until they are free. All of them, each time that changes. */
+  portsTaken: number[]
   networkFound: NetworkService
   radioWrite: { id: string; data: Uint8Array }
   /** the link let go of the radio */

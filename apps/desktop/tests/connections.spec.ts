@@ -230,7 +230,7 @@ test('UDP and TCP at once, and one that was added can be taken away', async ({ s
     // one that waits has one card, which says how it goes; called off, it is in the list again and nothing has failed
     const silent = await closedPort(), waits = link(page).filter({ hasText: `UDP ${silent}` })
     await addLink(page, 'UDP', silent)
-    await expect(waits).toContainText('Trying to connect')
+    await expect(waits).toContainText('Waiting for packets')
     await expect(waits).toHaveCount(1)
     await waits.getByRole('button', { name: 'Cancel' }).click()
     await expect(waits).toHaveCount(0)

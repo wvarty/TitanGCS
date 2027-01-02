@@ -357,6 +357,48 @@ describe('connect', () => {
     await expect(c).rejects.toThrow(/No heartbeat.*\nArduPilot bootloader/s)
     expect(link.state).toBe('closed')
   })
+  describe('by UDP', () => {
+    const open = (id: string) => {
+      const t = Object.assign(new FakeTransport(), { id }), said: string[] = [], abort = new AbortController()
+      const c = new Link({ id: 'L', label: 'x', kind: 'test', transport: t }).connect(abort.signal, (p) => said.push(p.text))
+      c.catch(() => {})
+      return { t, said, abort, c }
+    }
+    it.each(['udp:14550', 'native:udp::14550'])('listens on a port until it is canceled, and gives up 30 s after something came that is no vehicle (%s)', async (id) => {
+      const { t, said, c } = open(id)
+      await vi.advanceTimersByTimeAsync(5000)
+      expect(said.at(-1)).toBe('Waiting for packets')
+      await vi.advanceTimersByTimeAsync(600_000)
+      expect(said.at(-1)).toBe('Nothing heard yet. Check the firewall.')
+      t.feed(new TextEncoder().encode('hello'))
+      await vi.advanceTimersByTimeAsync(20_000)
+      expect(said.at(-1)).toMatch(/^Trying to connect/)
+      await vi.advanceTimersByTimeAsync(12_000)
+      await expect(c).rejects.toThrow('No heartbeat packets received. Check what is sent to this port.')
+    })
+    it('connects to a vehicle that is switched on much later, and can be canceled before', async () => {
+      const late = open('udp:14550'), off = open('udp:14551')
+      await vi.advanceTimersByTimeAsync(600_000)
+      off.abort.abort()
+      await expect(off.c).rejects.toThrow('Cancelled')
+      for (let seq = 0; seq < 2; seq++) late.t.feed(encodeV2('HEARTBEAT', { type: 2, autopilot: 3, base_mode: 81, custom_mode: 0, system_status: 3, mavlink_version: 3 }, { sysid: 1, compid: 1, seq }))
+      expect((await late.c).sysid).toBe(1)
+    })
+    it('gives up after 30 s on an address, and names what there is to check', async () => {
+      const { c } = open('udpcl:10.0.0.1:14550')
+      await vi.advanceTimersByTimeAsync(31_000)
+      await expect(c).rejects.toThrow('Check the address, the port and the firewall.')
+    })
+  })
+  it('says that the vehicle signs where there is no key for it', async () => {
+    const t = new FakeTransport(), c = new Link({ id: 'L', label: 'x', kind: 'test', transport: t }).connect()
+    c.catch(() => {})
+    await vi.advanceTimersByTimeAsync(10)
+    const signer = new Signer(new Uint8Array(32).fill(42))
+    for (let seq = 0; seq < 4; seq++) t.feed(encodeV2('HEARTBEAT', { type: 2, autopilot: 3, base_mode: 81, custom_mode: 0, system_status: 3, mavlink_version: 3 }, { sysid: 1, compid: 1, seq, signer }))
+    await vi.advanceTimersByTimeAsync(31_000)
+    await expect(c).rejects.toThrow('The vehicle signs its messages. Add its key in MAVLink Signing.')
+  })
   it('cancels, and reports a port that will not open', async () => {
     const t = new FakeTransport()
     const abort = new AbortController()

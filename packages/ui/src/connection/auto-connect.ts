@@ -30,6 +30,11 @@ export function followAutoConnect(): void {
     else toast({ key: 'auto', title: `Connecting to ${label}`, text: description })
     void connect(transport.kind === 'serial' && by === 'usb' ? { ...transport, baud: readSetting(baudKey(transport.path), transport.baud) } : transport, label, useConnectOptions.getState())
   })
+  let taken = (): void => undefined
+  link.on('portsTaken', (ports) => {
+    taken()
+    if (ports.length) taken = toast({ tone: 'caution', title: `UDP ${ports.join(', ')} in use`, text: 'Vehicles there connect once it is free', duration: 30_000 })
+  })
   link.on('networkFound', (s) => {
     useNetwork.setState((n) => ({ services: [...n.services.filter((x) => x.id !== s.id), s] }))
     if (s.kind === 'mavlink') void offer(s)

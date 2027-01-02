@@ -39,7 +39,7 @@ function start(o: ConnectFeatureOptions = {}) {
   const { port1, port2 } = new MessageChannel()
   host.attach(portOf(port1))
   const client = createClient<typeof linkMethods, LinkEvents>(portOf(port2))
-  for (const e of ['usbWaiting', 'connectFound', 'radioWrite', 'radioClose'] as const) client.on(e, (d) => void ((said[e] ??= []) as unknown[]).push(d))
+  for (const e of ['usbWaiting', 'connectFound', 'portsTaken', 'radioWrite', 'radioClose'] as const) client.on(e, (d) => void ((said[e] ??= []) as unknown[]).push(d))
   cleanup.push(() => port1.close(), () => client.close(), () => host.stop())
   return { ports, said, client }
 }
@@ -135,6 +135,21 @@ describe('the AutoConnect list', () => {
     await wait(600)
     second.pause(false)
     await until(() => found() === 3)
+  })
+  it('tells of a port another program has, and connects once it is free to a vehicle that was sending all the time', async () => {
+    const port = await freeUdpPort(), other = createSocket('udp4'), vehicle = createSocket('udp4')
+    await new Promise<void>((done) => other.bind(port, done))
+    const timer = setInterval(() => vehicle.send(heartbeat(), port, '127.0.0.1', () => {}), 40)
+    cleanup.push(() => clearInterval(timer), () => vehicle.close())
+    const { client, said } = start()
+    await client.call('connect.configure', { list: [entry({ Port: port })] })
+    await until(() => said.portsTaken !== undefined)
+    expect(said.portsTaken).toEqual([[port]])
+    expect(said.connectFound).toBeUndefined()
+    await new Promise<void>((done) => other.close(done))
+    await until(() => said.connectFound !== undefined)
+    expect(said.connectFound![0]!.transport).toEqual({ kind: 'udp', port })
+    expect(said.portsTaken).toEqual([[port], []])
   })
   it('ignores what is not MAVLink, and lets a link opened by hand have the port', async () => {
     const port = await freeUdpPort()
