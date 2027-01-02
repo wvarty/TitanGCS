@@ -30,23 +30,35 @@ const press = async (page: Page, where: string, keys: string, as = keys) => {
 
 test('those that work everywhere', async ({ started: { page } }) => {
   const all = (keys: string) => press(page, 'Everywhere', keys)
-  for (const [keys, name] of [['F3', 'PLAN'], ['F4', 'SETUP'], ['F2', 'FLY']] as const) {
-    await all(keys)
-    await expect(page.getByRole('main', { name })).toBeVisible()
-  }
-  // the map's: the view from the vehicle and back. Alt+H is the video's alone, and leaves the HUD over that view
+  // the map's four views. Alt+H is the video's alone, and leaves the HUD over the view from the vehicle
   const views = page.getByRole('radiogroup', { name: 'View' }), hud = page.getByRole('checkbox', { name: 'HUD', exact: true })
   // once the map is back with its vehicle, which the views that go with it wait for
   await expect(views.getByRole('radio', { name: 'Chase', exact: true })).toBeEnabled()
-  await press(page, 'Map', 'Alt+F', 'Alt+f')
-  await expect(views.getByRole('radio', { name: 'FPV', exact: true })).toBeChecked()
+  for (const [keys, name] of [['F1', '2D'], ['F2', '3D'], ['F3', 'Chase'], ['F4', 'FPV']] as const) {
+    await press(page, 'Map', keys)
+    await expect(views.getByRole('radio', { name, exact: true })).toBeChecked()
+  }
   const shown = await hud.isChecked()
   await page.keyboard.press('Alt+h')
   await page.waitForTimeout(200)
   await expect(hud).toBeChecked({ checked: shown })
   await page.keyboard.press('Alt+h')
-  await press(page, 'Map', 'Alt+F', 'Alt+f')
-  await expect(views.getByRole('radio', { name: 'Chase', exact: true })).toBeChecked()
+  const traffic = page.getByRole('checkbox', { name: 'ADS-B', exact: true }), was = await traffic.isChecked()
+  for (const on of [!was, was]) {
+    await press(page, 'Map', 'Alt+A', 'Alt+a')
+    await expect(traffic).toBeChecked({ checked: on })
+  }
+  // the weather's: what there was is back with the second press
+  const weather = page.getByRole('dialog', { name: 'Map settings' }), rain = weather.getByRole('checkbox', { name: 'Rain', exact: true }), clouds = weather.getByRole('combobox', { name: 'Clouds' })
+  for (const [falls, kind] of [[true, 'Off'], [false, 'Decorative']] as const) {
+    await press(page, 'Map', 'Alt+R', 'Alt+r')
+    await press(page, 'Map', 'Alt+C', 'Alt+c')
+    await page.getByRole('button', { name: 'Map settings' }).click()
+    await expect(rain).toBeChecked({ checked: falls })
+    await expect(clouds).toHaveText(kind)
+    await page.keyboard.press('Escape')
+    await expect(weather).toHaveCount(0)
+  }
   // each opens its window, in the page
   for (const [keys, title] of [['Ctrl+J', 'Joystick'], ['Ctrl+F', 'Tools'], ['Ctrl+G', 'NMEA'], ['Ctrl+L', 'LRH Dashboard'], ['Ctrl+Shift+L', 'Spectrogram'], ['Ctrl+X', 'Map Cache'], ['Ctrl+W', 'Propagation']] as const) {
     await all(keys)
@@ -105,7 +117,7 @@ test('those that work everywhere', async ({ started: { page } }) => {
 })
 
 test('those of PLAN', async ({ started: { app, page, userData } }) => {
-  await page.keyboard.press('F3')
+  await go(page, 'PLAN')
   const map = page.getByRole('application', { name: 'Plan map' }), rows = page.locator('.wp-list').locator('.wp-card')
   await expect(map.locator('.maplibregl-canvas')).toBeVisible()
   await expect(rows).toHaveCount(7)
@@ -239,7 +251,7 @@ test.describe('Find Location', () => {
   // where the geocoder is has to be known before the app starts, and the port only is when the server does
   test.use({ settings: { offline: 'False', MapType: 'NoMap', maplast_lat: '-27.7654', maplast_lng: '153.3301', maplast_zoom: '12' }, query: 'fake=0', env: async ({ query: _ }, use) => use({ TGCS_GEOCODER: `http://127.0.0.1:${(server.address() as AddressInfo).port}` }) })
   test('goes to a place by its name, and says when there is none', async ({ started: { page, userData } }) => {
-    await page.keyboard.press('F3')
+    await go(page, 'PLAN')
     const find = async (text: string) => {
       await page.getByRole('button', { name: 'Find', exact: true }).click()
       await page.getByRole('textbox', { name: 'Enter a location to search for:' }).fill(text)

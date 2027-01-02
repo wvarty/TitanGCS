@@ -101,8 +101,8 @@ export default function Sitl() {
     goTo({ lat: p.Lat, lng: p.Lng }, true)
   }
   const startSwarmOf = (of: SitlVehicle, link: boolean) => void startSwarm(`Swarm of ${count}`, { vehicle: of, count, spacing, oneLink: link, home: at, release, wind, logging, camera: cameraAtStart(true) })
-  useShortcut('Ctrl+S', 'Start a swarm of simulated vehicles, each following the one before', () => startSwarmOf('copter', true))
-  useShortcut('Ctrl+D', 'Start a swarm of separate simulated copters', () => startSwarmOf('copter', false))
+  useShortcut('Ctrl+S', 'Start a swarm of copters on one link', () => startSwarmOf('copter', true))
+  useShortcut('Ctrl+D', 'Start a swarm of copters on individual links', () => startSwarmOf('copter', false))
 
   const find = async () => {
     const place = await askPlace()

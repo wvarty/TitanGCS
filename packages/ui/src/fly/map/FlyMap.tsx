@@ -2,6 +2,7 @@ import type { MapMouseEvent } from 'maplibre-gl'
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { PartBoundary } from '../../shell/ErrorBoundary.tsx'
 import { onPanelsMoving, panelsMoving } from '../../shell/shown.ts'
+import { toggleClouds } from '../../map/cloud-setting.ts'
 import { TakLayer } from '../../map/tak.tsx'
 import { DowdingLayer, dowdingMenu } from '../dowding/index.tsx'
 import { speechConversion } from '@tgcs/core/state/speech.ts'
@@ -34,7 +35,7 @@ import { useShortcut } from '../../shell/shortcuts.ts'
 import { AreaSelect, MapView, NorthButton, PropagationLayer, MapMarker, recordTracks, Scale, useMap, useTrack, useZoom, VehicleLayer, ZoomRail, type LngLat, type MapViewProps } from '../../map/index.ts'
 import { HEIGHTS, windColor, windIn } from '../../map/wind.ts'
 import { useShownWind } from '../../map/use-wind.ts'
-import { fastRef, readField, selectVehicle, useAllFields, useField, useHasPlace, useSelectedKey, useSelectedVehicle, useSetting, useUnits, useVehicleList, useVehicles } from '../../stores/index.ts'
+import { fastRef, readField, readSetting, selectVehicle, useAllFields, useField, useHasPlace, useSelectedKey, useSelectedVehicle, useSetting, useUnits, useVehicleList, useVehicles, writeSetting } from '../../stores/index.ts'
 import { useSteady } from '../../stores/steady.ts'
 import { flyToCoords, flyToHere, jumpToTag, pointCameraAtCoords, pointCameraHere, setHomeHere, setOriginHere, takeoff, triggerCamera, type Point } from './commands.tsx'
 import { WherePill } from '../../map/WherePill.tsx'
@@ -212,22 +213,27 @@ function ViewSwitch({ vehicle, children }: { vehicle: boolean; children?: ReactN
   // TP's ADSB of its settings (enableadsb), at hand on the map by the maintainer. It asks for no server here, as Map Settings
   // does where it is turned on: the one that was set, or the one there is without
   const [traffic, setTraffic] = useSetting('enableadsb', false)
-  // TP's key of its 3D map
-  useShortcut('Alt+F', 'Toggle FPV mode', () => { if (vehicle) setMode(mode === 'fpv' ? 'chase' : 'fpv') })
   // from above alone, with Limited
-  const limited = useLimited()
+  const limited = useLimited(), look = (to: MapMode) => { if (!limited && there[to] && to !== mode) setMode(to) }
+  useShortcut('F1', 'Top-down perspective', () => look('2d'))
+  useShortcut('F2', 'Tilted 3D perspective', () => look('3d'))
+  useShortcut('F3', 'Chase perspective', () => look('chase'))
+  useShortcut('F4', 'FPV perspective', () => look('fpv'))
+  useShortcut('Alt+A', 'Toggle ADS-B traffic', () => setTraffic(!traffic))
+  useShortcut('Alt+R', 'Toggle rain', () => writeSetting('Weather_Rain', !readSetting('Weather_Rain', false)))
+  useShortcut('Alt+C', 'Toggle clouds', toggleClouds)
   return (
     <>
       {children}
       {!limited && <Segmented<'2d' | '3d' | 'chase' | 'fpv'> look="accent" label="View" value={mode} onChange={setMode} options={[
-          { value: '2d', label: <ViewIcon of="2d" size={18} />, name: '2D', away: !there['2d'], tip: 'Top-down perspective' },
-          { value: '3d', label: <ViewIcon of="3d" size={18} />, name: '3D', away: !there['3d'], tip: 'Tilted 3D perspective' },
-          { value: 'chase', label: <ViewIcon of="chase" size={18} />, name: 'Chase', away: !there.chase, tip: 'Chase perspective' },
-          { value: 'fpv', label: <ViewIcon of="fpv" size={18} />, name: 'FPV', away: !there.fpv, tip: `FPV perspective (${keysText('Alt+F')})` },
+          { value: '2d', label: <ViewIcon of="2d" size={18} />, name: '2D', away: !there['2d'], tip: `Top-down perspective (${keysText('F1')})` },
+          { value: '3d', label: <ViewIcon of="3d" size={18} />, name: '3D', away: !there['3d'], tip: `Tilted 3D perspective (${keysText('F2')})` },
+          { value: 'chase', label: <ViewIcon of="chase" size={18} />, name: 'Chase', away: !there.chase, tip: `Chase perspective (${keysText('F3')})` },
+          { value: 'fpv', label: <ViewIcon of="fpv" size={18} />, name: 'FPV', away: !there.fpv, tip: `FPV perspective (${keysText('F4')})` },
         ]} />}
       {/* the HUD's tick, before the aircraft's: it comes and goes with the view from the vehicle, making and giving up its room (fly.css) */}
       <span className={mode === 'fpv' ? 'fly-comes on' : 'fly-comes'} inert={mode !== 'fpv'} aria-hidden={mode !== 'fpv' || undefined}><Checkbox checked={hud} onChange={setHud}>HUD</Checkbox></span>
-      <Checkbox checked={traffic} onChange={setTraffic}>ADS-B</Checkbox>
+      <Checkbox checked={traffic} onChange={setTraffic} tip={`ADS-B traffic (${keysText('Alt+A')})`}>ADS-B</Checkbox>
     </>
   )
 }

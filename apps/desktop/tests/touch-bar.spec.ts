@@ -1,6 +1,6 @@
 /** The Touch Bar of a MacBook Pro: what Electron is given for it, and what a touch does. The bar itself is not looked at. */
 import type { ElectronApplication, Page } from '@playwright/test'
-import { expect, test } from './app.ts'
+import { expect, go, test } from './app.ts'
 
 test.skip(process.platform !== 'darwin', 'macOS alone has one')
 
@@ -42,7 +42,7 @@ test.describe('with a vehicle', () => {
   test.beforeEach(async ({ started: { app, page } }) => {
     await page.locator('.pins button').first().waitFor()
     await follow(app)
-    await page.keyboard.press('F3')
+    await go(page, 'PLAN')
     await expect.poll(async () => (await shown(app))?.[0]).toBe('FLY [PLAN] SETUP SITL')
   })
   const toFly = async (app: ElectronApplication, page: Page) => {
@@ -112,7 +112,7 @@ test.describe('with a vehicle', () => {
     await toFly(app, page)
     await touch(app, 3)
     expect((await shown(app))![0]).toBe(CANCEL)
-    await page.keyboard.press('F3')
+    await go(page, 'PLAN')
     await expect.poll(async () => (await shown(app))?.[0]).toBe('FLY [PLAN] SETUP SITL')
     await toFly(app, page)
     const armed = (await top(page).getByRole('button', { name: 'Armed', exact: true }).count()) > 0
@@ -144,7 +144,7 @@ test.describe('with a vehicle', () => {
 
 test('without a vehicle: the screens, and what each has; the search on all', async ({ started: { app, page } }) => {
   await follow(app)
-  await page.keyboard.press('F3')
+  await go(page, 'PLAN')
   await expect.poll(() => shown(app)).toEqual(['FLY [PLAN] SETUP SITL', '|', '(Read)', '(Write)', SEARCH])
   await touch(app, 0, 0)
   await expect.poll(() => shown(app)).toEqual(['[FLY] PLAN SETUP SITL', SEARCH])

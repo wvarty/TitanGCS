@@ -47,7 +47,7 @@ test('search, groups, filters, favorites and editing in the table', async ({ sta
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('Enter')
   await expect(search).toHaveValue('BATT_CAPACITY')
-  // a press on the value picks the row, and the keys are the table's: F2 elsewhere opens FLY
+  // a press on the value picks the row, and the keys are the table's: F2 elsewhere is FLY's map's
   await row('BATT_CAPACITY').getByRole('button', { name: 'BATT_CAPACITY value' }).click()
   await expect(list.getByRole('grid')).toBeFocused()
 

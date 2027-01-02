@@ -46,7 +46,7 @@ test.describe('content policy', () => {
   })
 })
 
-test('the rail goes to each screen, and its keys do', async ({ started: { page } }) => {
+test('the rail goes to each screen', async ({ started: { page } }) => {
   const rail = page.getByRole('navigation', { name: 'Screens' })
   // SETTINGS, the planner's own, is the button at its foot
   for (const name of ['PLAN', 'SETUP', 'SITL', 'SETTINGS', 'FLY']) {
@@ -55,8 +55,6 @@ test('the rail goes to each screen, and its keys do', async ({ started: { page }
     await expect(rail.locator('[aria-current=page]')).toHaveText(name)
     await expect(page.getByRole('main')).toHaveCount(1)
   }
-  await page.keyboard.press('F3')
-  await expect(page.getByRole('main', { name: 'PLAN' })).toBeVisible()
 })
 
 test.describe('the left bar with a vehicle there', () => {

@@ -9,10 +9,10 @@ import { ConnectionPanel } from '../connection/ConnectionPanel.tsx'
 import { useConnects } from '../stores/connect.ts'
 import { ErrorBoundary, HostBoundary, PartBoundary } from './ErrorBoundary.tsx'
 import { useConnectKeys } from '../connection/keys.ts'
-import { navigate, screens, useNavigation, type Screen } from './navigation.ts'
+import { screens, useNavigation, type Screen } from './navigation.ts'
 import PluginScreen from '../plugins/Screen.tsx'
 import { Rail } from './Rail.tsx'
-import { Shown, useShortcut, windows } from './shortcuts.ts'
+import { Shown, windows } from './shortcuts.ts'
 import { useMapKeys } from '../windows/maps/open.ts'
 import { useParamKeys } from '../params/keys.ts'
 import { useToolKeys } from '../tools/open.ts'
@@ -66,10 +66,6 @@ export function Shell() {
   const [panel, setPanel] = useState(false)
   const connecting = useConnects((s) => s.list.find((c) => !c.quiet && !c.canceling))
   const connected = useVehicles((s) => Object.keys(s.vehicles).length > 0), armed = useField('armed', false), nav = useNavRules()
-  useShortcut('F2', 'Open the fly screen', () => navigate('fly'))
-  useShortcut('F3', 'Open the plan screen', () => navigate('plan'))
-  // TP's F4 is its CONFIG, which is in SETUP here
-  useShortcut('F4', 'Open the setup screen', () => navigate('setup'))
   useParamKeys()
   useMapKeys()
   useToolKeys()

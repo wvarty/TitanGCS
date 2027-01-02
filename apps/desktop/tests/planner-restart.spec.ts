@@ -70,7 +70,7 @@ test('each setting is kept and takes effect', async ({ started, relaunch }) => {
   await expect(page.locator('html')).toHaveAttribute('data-theme', await page.evaluate(() => matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'))
 
   // the units, the question before a mode, and the two clicks on the map that are off now
-  await page.keyboard.press('F2')
+  await go(page, 'FLY')
   const dashboard = page.getByRole('tabpanel', { name: 'Dashboard' })
   await expect(dashboard.getByText('kn', { exact: true }).first()).toBeVisible()
   await expect(dashboard.getByText('ft', { exact: true }).first()).toBeVisible()

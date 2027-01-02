@@ -10,6 +10,7 @@ import { Beside, Button, Card, Checkbox, ColorField, confirm, Dialog, Fold, Info
 import { lineColors } from '../../map/index.ts'
 import { LENGTH, LINES } from '../../map/ModelLayer.tsx'
 import { ProviderPicker } from '../../map/ProviderPicker.tsx'
+import { keysText } from '../../shell/shortcut-list.ts'
 import { desktop, readSetting, useSetting, useSettingsFrom, writeSetting } from '../../stores/index.ts'
 import { HEIGHTS } from '../../map/wind.ts'
 import { WIND_HEIGHT } from '../../map/use-wind.ts'
@@ -130,11 +131,11 @@ export function MapSettings({ onClose }: { onClose(): void }) {
             <div className="col">
               <div className="fx g12 wrap">
                 <Toggle label="Wind" setting="Weather_Wind" off />
-                <Toggle label="Rain" setting="Weather_Rain" off />
+                <Toggle label="Rain" setting="Weather_Rain" off {...(!touch && { tip: `Rain (${keysText('Alt+R')})` })} />
               </div>
               <Under open={wind}><span>Wind height:</span><Select label="Wind height" onCard value={windHeight} onChange={setWindHeight} width={150} options={['Auto', ...HEIGHTS.map((h) => String(h.height))].map((v) => ({ value: v, label: v === 'Auto' ? v : `${v} m` }))} /></Under>
             </div>
-            <Line label="Clouds" off={limited}><Select label="Clouds" onCard disabled={limited} value={limited ? 'Off' : clouds} onChange={setClouds} width={182} options={[{ value: 'Off', label: 'Off' }, { value: 'Decorative', label: 'Decorative' }, { value: 'Realtime', label: 'Realtime' }]} /></Line>
+            <Line label="Clouds" off={limited} {...(!touch && { tip: `Clouds (${keysText('Alt+C')})` })}><Select label="Clouds" onCard disabled={limited} value={limited ? 'Off' : clouds} onChange={setClouds} width={182} options={[{ value: 'Off', label: 'Off' }, { value: 'Decorative', label: 'Decorative' }, { value: 'Realtime', label: 'Realtime' }]} /></Line>
             <div className="col">
               <Line label="Time of day" off={limited}>
                 <Select label="Time of day" onCard disabled={limited} value={limited ? OFF : time} onChange={setTime} width={182} options={[
@@ -230,14 +231,14 @@ function ModelFile() {
   )
 }
 /** `none`: it is off for now, and can't be turned on, whatever was chosen */
-function Toggle({ label, setting, off = false, none = false }: { label: string; setting: string; off?: boolean; none?: boolean }) {
+function Toggle({ label, setting, off = false, none = false, tip }: { label: string; setting: string; off?: boolean; none?: boolean; tip?: string }) {
   const [on, set] = useSetting(setting, !off)
-  return <Checkbox checked={on && !none} disabled={none} onChange={set}>{label}</Checkbox>
+  return <Checkbox checked={on && !none} disabled={none} onChange={set} {...(tip && { tip })}>{label}</Checkbox>
 }
 const Group = ({ title, info, children }: { title: string; info?: string; children: React.ReactNode }) => <Card title={info ? <span className="fx g6">{title}<Info text={info} /></span> : title}>{children}</Card>
 /** `off`: what it is for can't be changed now, and its name is as gray as that */
-const Line = ({ label, info, off, children }: { label: string; info?: string; off?: boolean | undefined; children: React.ReactNode }) => (
-  <KeyValue name={<span className="fx g6" style={off ? { color: 'var(--dis)' } : undefined}>{label}{info && <Info text={info} />}</span>}>{children}</KeyValue>
+const Line = ({ label, info, off, tip, children }: { label: string; info?: string; off?: boolean | undefined; tip?: string; children: React.ReactNode }) => (
+  <KeyValue name={<span className="fx g6" data-tip={tip} style={off ? { color: 'var(--dis)' } : undefined}>{label}{info && <Info text={info} />}</span>}>{children}</KeyValue>
 )
 /**
  * What belongs to the setting above it, there while that is so, with a line down from that one's middle that bends to it, as round

@@ -125,7 +125,7 @@ export default function Planner() {
           <Card title="Connection">
             <SettingCheck setting="loadwpsonconnect" first>Load waypoints on connect</SettingCheck>
             <SettingCheck setting="Params_BG">Load active vehicle's params in background</SettingCheck>
-            <SettingCheck setting="param_background_others" first>Load other vehicle's params in background</SettingCheck>
+            <SettingCheck setting="param_background_others" first>Load other vehicles' params in background</SettingCheck>
             {can.ports && <SettingCheck setting="CHK_resetapmonconnect" tip="Pulses DTR as a serial port opens. Leave off for an ESP32 or ELRS TX, which it would reset">Reboot board on serial connect (DTR)</SettingCheck>}
             <SettingCheck setting="norcreceiver" tip="Doesn't warn that there is none">No RC receiver</SettingCheck>
             <GcsId onCard />

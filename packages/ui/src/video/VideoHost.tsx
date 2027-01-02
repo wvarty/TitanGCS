@@ -15,6 +15,6 @@ export function VideoHost() {
   return <><OverlayKey key={String(shown)} />{recording && <Suspense><HudRecorder /></Suspense>}</>
 }
 function OverlayKey() {
-  useShortcut('Alt+H', 'Show the HUD’s marks over the video, and hide them', toggleOverlay)
+  useShortcut('Alt+H', 'Toggle visibility of HUD over video feed', toggleOverlay)
   return null
 }
