@@ -5,7 +5,7 @@ import type { CameraOptions, SitlCamera } from '@tgcs/core/api/services-camera.t
 import { showError } from '../../components/dialogs.tsx'
 import { cloudKind } from '../../map/cloud-setting.ts'
 import { HOUR, timeOfDay } from '../../map/daylight.ts'
-import { rainAt, useShownRain, useShownSky, type ShownSky } from '../../map/shown-sky.ts'
+import type { ShownSky } from '../../map/shown-sky.ts'
 import { WeatherAir } from '../../map/weather-air.ts'
 import { services } from '../../stores/clients.ts'
 import { onSettings, readSetting } from '../../stores/settings.ts'
@@ -14,6 +14,7 @@ import { simulated, useSitl } from '../run.ts'
 import type { FromCamera, ToCamera } from './camera.worker.ts'
 import { mercator } from './layers.ts'
 import type { Time } from './light.ts'
+import { SkyOver } from './sky.ts'
 
 /** How the drawing of each goes, by instance. */
 export interface Drawn { fps: number; /** tiles still to come */ loading: number; online: boolean }
@@ -92,19 +93,24 @@ function vehicleOf(instance: number): string | undefined {
   return simulated().flatMap((l) => l.vehicles).find((v) => vehicles[v]?.sysid === sysid && vehicles[v]?.compid === 1)
 }
 const airs = new Map<number, WeatherAir>()
-/** What is new about where a camera is: the motors shake it, the rain the map shows falls on it too, and it has the map's Fog / haze, of its own place. */
+function placeOf(v: string | undefined): { x: number; y: number } | undefined {
+  const lat = readField('lat', v), lng = readField('lng', v)
+  return v !== undefined && lat && lng ? mercator(lat, lng) : undefined
+}
+/** What is new about where a camera is: the motors shake it, and it has the map's Rain and its Fog / haze, of its own place. */
 function about(instance: number): void {
-  const v = vehicleOf(instance), lat = readField('lat', v), lng = readField('lng', v)
+  const v = vehicleOf(instance), at = placeOf(v)
   tell({ t: 'armed', instance, armed: v === undefined ? undefined : readField<boolean>('armed', v) })
-  const at = v !== undefined && lat && lng ? mercator(lat, lng) : undefined
   if (!airs.has(instance)) airs.set(instance, new WeatherAir())
-  tell({ t: 'weather', instance, rain: at ? rainAt(useShownRain.getState().rain, at.x, at.y) : 0, air: airs.get(instance)!.at(at) })
+  const rain = at && readSetting('Weather_Rain', false) ? over.rain(at) : 0
+  tell({ t: 'weather', instance, rain, air: airs.get(instance)!.at(at, rain) })
 }
 
-/** The map's clouds, while they are Realtime: also with the map away, as on the SITL screen. Decorative ones are the cameras' own, and else the sky is clear. */
+/** The clouds over them, while they are Realtime: one sky for all, as they are together. Decorative ones are the cameras' own, and else it is clear. */
+const over = new SkyOver(followSky)
 let sky: ShownSky | undefined, clear = true
 function followSky(): void {
-  const kind = cloudKind(), next = kind === 'Realtime' ? useShownSky.getState().sky : undefined, none = kind !== 'Decorative'
+  const kind = cloudKind(), next = kind === 'Realtime' ? over.sky : undefined, none = kind !== 'Decorative'
   if (next === sky && clear === none) return
   sky = next
   clear = none
@@ -123,9 +129,13 @@ function followTime(): void {
 /** The main window alone. */
 export function followCameras(): void {
   useSitl.subscribe(sync)
-  useShownSky.subscribe(followSky)
-  const all = () => { for (const instance of feeds.keys()) about(instance) }
-  onSettings(() => { followSky(); followTime(); all() })
+  const all = () => {
+    const at = [...feeds.keys()].sort((a, b) => a - b).map((i) => placeOf(vehicleOf(i))).find((p) => p !== undefined)
+    if (at) over.at(at, cloudKind() === 'Realtime', readSetting('Weather_Rain', false))
+    followSky()
+    for (const instance of feeds.keys()) about(instance)
+  }
+  onSettings(() => { followTime(); all() })
   followSky()
   followTime()
   sync()

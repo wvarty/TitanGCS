@@ -11,7 +11,10 @@ vi.mock('../../src/stores/vehicles.ts', () => ({ useVehicles: create(() => ({ ve
 vi.mock('../../src/sitl/run.ts', () => ({ simulated: () => [{ vehicles: ['v'] }], useSitl: create(() => ({ status: { instances: [{ instance: 0, sysid: 1, camera: { on: true } }] } })) }))
 vi.mock('../../src/map/weather-source.ts', () => ({
   forecastOf: (grid: Grid): Promise<Field> => { sees.asked++; return Promise.resolve({ grid, rows: grid.points.map(() => ({ ...nothing.rows[0]!, visibility: sees.visibility, ground: 40 })) }) },
+  satelliteOf: () => Promise.resolve(undefined), radarOf: () => Promise.resolve(undefined),
 }))
+vi.mock('../../src/map/heights.ts', () => ({ groundOf: () => undefined, onGround: () => () => undefined }))
+vi.mock('../../src/map/wind-source.ts', () => ({ ceilingNow: () => Promise.resolve(undefined), cloudNow: () => Promise.resolve(undefined) }))
 
 it('has the map’s Fog / haze: as much as is set, or the weather’s', async () => {
   vi.useFakeTimers()
