@@ -38,7 +38,7 @@ describe('the themes that come with the app', () => {
       const apart = Math.abs(hue(String(side['accent.color'])) - hue(String(side['status.warning'])))
       return Math.min(apart, 360 - apart)
     }
-    for (const [t, transition, hud, least] of [[glacier, 'slide', td.hud, 50], [neon, 'swipe', td.hud, 50], [rouge, 'zoom', 'recon', gap(td.dark)]] as const) {
+    for (const [t, transition, hud, least] of [[glacier, 'slide', td.hud, 50], [neon, 'swipe', td.hud, 50], [rouge, 'blur', 'recon', gap(td.dark)]] as const) {
       expect(td.panels.screens).toEqual({ transition: 'blink' })
       expect([t.hud, t.panels]).toEqual([hud, { ...td.panels, screens: { transition } }])
       for (const side of [t.dark, t.light]) {
@@ -192,7 +192,7 @@ describe('the parts', () => {
   })
   it('how one screen gives way to another: each theme’s own, and what a tick said before there were three', () => {
     const of = (id: string) => screenTransition(resolveTheme(id, new Map(builtin.map((s) => [s.id, s]))).panels.screens?.transition)
-    expect(['recon', 'aviator', 'td', 'burnt-kermit', 'glacier', 'neon-dusk', 'dark-rouge'].map(of)).toEqual(['slide', 'off', 'blink', 'off', 'slide', 'swipe', 'zoom'])
+    expect(['recon', 'aviator', 'td', 'burnt-kermit', 'glacier', 'neon-dusk', 'dark-rouge'].map(of)).toEqual(['slide', 'zoom', 'blink', 'off', 'slide', 'swipe', 'blur'])
     expect([screenTransition('Swipe'), screenTransition('off'), screenTransition(true), screenTransition('false'), screenTransition(''), screenTransition(undefined, 'swipe'), screenTransition('sideways', 'off')])
       .toEqual(['swipe', 'off', 'swipe', 'blink', 'blink', 'swipe', 'off'])
     // a theme written before there were three still reads

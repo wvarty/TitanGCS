@@ -232,7 +232,7 @@
   },
   "panels": {
     "screens": {
-      "transition": "off"
+      "transition": "zoom"
     },
     "nav": {
       "mode": "push",
