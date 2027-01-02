@@ -21,7 +21,7 @@ import { weatherSky } from './clouds.ts'
 import { vehiclePlace } from './weather-air.ts'
 import { isGlobe } from './globe.ts'
 import { useWind } from './use-wind.ts'
-import { useShownRain, useShownSky } from './shown-sky.ts'
+import { showRain, useShownSky } from './shown-sky.ts'
 import { mapSight, repaint } from './sight.ts'
 
 /** what is on the map, of which area and since when, and what was asked for last */
@@ -222,10 +222,7 @@ function Conditions({ wind, rain, clouds }: { wind: boolean; rain: boolean; clou
   const radar = useRadar(map, rain)
   useEffect(() => {
     if (!rain) return
-    const mine = { radar, field: field ?? undefined }
-    useShownRain.setState({ rain: mine })
-    // another map may show its own by now
-    return () => useShownRain.setState((s) => (s.rain === mine ? { rain: undefined } : s))
+    return showRain({ radar, field: field ?? undefined })
   }, [rain, radar, field])
   const seen = clouds && shown !== undefined
   const under = field ?? (tiers || model ? nothing : undefined), wet = field ?? (radar ? nothing : undefined)

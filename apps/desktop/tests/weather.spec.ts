@@ -129,6 +129,8 @@ test('weather fields on the map survive the tilt and stop when disabled', async 
   const plan = page.getByRole('application', { name: 'Plan map' }).locator('[data-weather]')
   await go(page, 'PLAN')
   await expect(plan).toHaveAttribute('data-weather', all.replace(' satellites', ''))
+  // FLY's goes on behind it: made again, its clouds and wind would come in anew as FLY is back
+  await expect(page.locator('main[aria-label="FLY"] [data-weather]')).toHaveAttribute('data-weather', all)
   await go(page, 'FLY')
   await page.getByRole('button', { name: 'Map settings' }).click()
   const settings = page.getByRole('dialog', { name: 'Map settings' })

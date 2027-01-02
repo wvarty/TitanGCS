@@ -58,7 +58,7 @@ export function Shell() {
     else setLast(now)
   }, [turned, how, last, now])
   const arrive = useArrive(shown, screens.indexOf(shown), 'y', 0)
-  // what draws by itself rests while its screen is out of sight (shown.ts); none is in sight while a touch screen's page lies over them
+  // what draws by itself rests while its screen is out of sight, but for FLY's (shown.ts); none is in sight while a touch screen's page lies over them
   const sight = touch && under ? 'none' : shown
   useLayoutEffect(() => { setScreenInSight(sight) }, [sight])
   useLayoutEffect(() => () => { setScreenInSight('all') }, [])

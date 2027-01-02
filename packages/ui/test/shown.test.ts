@@ -29,14 +29,23 @@ describe('which screen is in sight', () => {
     expect([m.isScreenShown('fly'), m.isScreenShown('plan'), m.isScreenShown()]).toEqual([true, true, true])
   })
   it('has the one the frame shows in sight, and no other', () => {
-    m.setScreenInSight('plan')
-    expect([m.isScreenShown('fly'), m.isScreenShown('plan'), m.isScreenShown('setup')]).toEqual([false, true, false])
+    m.setScreenInSight('sitl')
+    expect([m.isScreenShown('sitl'), m.isScreenShown('plan'), m.isScreenShown('setup')]).toEqual([true, false, false])
     // with none named, the window alone
     expect(m.isScreenShown()).toBe(true)
   })
   it('has none in sight while a page lies over them all', () => {
     m.setScreenInSight('none')
-    expect([m.isScreenShown('fly'), m.isScreenShown('plan'), m.isScreenShown()]).toEqual([false, false, true])
+    expect([m.isScreenShown('setup'), m.isScreenShown('plan'), m.isScreenShown()]).toEqual([false, false, true])
+  })
+  it('has FLY go on behind another screen and a page, and says that it is behind them', () => {
+    expect(m.isBehind('fly')).toBe(false)
+    for (const over of ['plan', 'none'] as const) {
+      m.setScreenInSight(over)
+      expect([m.isScreenShown('fly'), m.isBehind('fly')]).toEqual([true, true])
+    }
+    turn('hidden')
+    expect(m.isScreenShown('fly')).toBe(false)
   })
   it('has nothing in sight while the window is hidden or minimized', () => {
     m.setScreenInSight('fly')
@@ -49,16 +58,16 @@ describe('which screen is in sight', () => {
 
 describe('being told', () => {
   it('tells when a screen goes out of sight and comes back, once each, and not of the others turning', () => {
-    m.setScreenInSight('fly')
-    const told: boolean[] = []
-    const stop = m.onScreenShown('fly', (shown) => told.push(shown))
     m.setScreenInSight('plan')
-    m.setScreenInSight('setup')
-    m.setScreenInSight('setup')
+    const told: boolean[] = []
+    const stop = m.onScreenShown('plan', (shown) => told.push(shown))
     m.setScreenInSight('fly')
+    m.setScreenInSight('setup')
+    m.setScreenInSight('setup')
+    m.setScreenInSight('plan')
     expect(told).toEqual([false, true])
     stop()
-    m.setScreenInSight('plan')
+    m.setScreenInSight('fly')
     expect(told).toEqual([false, true])
   })
   it('tells when the window is minimized and back, and not while its screen is out of sight anyway', () => {
@@ -72,12 +81,12 @@ describe('being told', () => {
     for (const stop of stops) stop()
   })
   it('lets one stop being told while it is being told', () => {
-    m.setScreenInSight('fly')
-    const told: string[] = []
-    const first = m.onScreenShown('fly', () => { told.push('first'); first() })
-    const second = m.onScreenShown('fly', () => told.push('second'))
     m.setScreenInSight('plan')
+    const told: string[] = []
+    const first = m.onScreenShown('plan', () => { told.push('first'); first() })
+    const second = m.onScreenShown('plan', () => told.push('second'))
     m.setScreenInSight('fly')
+    m.setScreenInSight('plan')
     expect(told).toEqual(['first', 'second', 'second'])
     second()
   })

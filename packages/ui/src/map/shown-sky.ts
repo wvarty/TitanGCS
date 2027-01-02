@@ -22,6 +22,16 @@ export const useShownSky = create<{ sky: ShownSky | undefined }>(() => ({ sky: u
 /** Its rain, while a map shows it: what radars measured, and the forecast's for where none covers a place. */
 export interface ShownRain { radar: Pick<RainMap, 'at'> | undefined; field: Field | undefined }
 export const useShownRain = create<{ rain: ShownRain | undefined }>(() => ({ rain: undefined }))
+const rains: ShownRain[] = []
+/** A map shows this rain, until what it returns is called: then it is again that of another map that still shows its own. */
+export function showRain(rain: ShownRain): () => void {
+  rains.push(rain)
+  useShownRain.setState({ rain })
+  return () => {
+    rains.splice(rains.indexOf(rain), 1)
+    useShownRain.setState({ rain: rains.at(-1) })
+  }
+}
 /** How hard it rains at a place by that, in mm/h. */
 export function rainAt(rain: ShownRain | undefined, x: number, y: number): number {
   const dbz = rain?.radar?.at(x, y)

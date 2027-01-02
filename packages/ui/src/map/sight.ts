@@ -1,16 +1,17 @@
 /**
- * Whether a map is on the screen (shell/shown.ts). FLY's and PLAN's maps stay while another screen is open, out of sight, and
- * nothing of theirs is drawn or moved each frame meanwhile: as their screen is back they are drawn again, as things are then.
+ * Whether a map is on the screen (shell/shown.ts). FLY's and PLAN's maps stay while another screen is open, out of sight. Nothing
+ * of PLAN's is drawn or moved each frame meanwhile: as its screen is back it is drawn again, as things are then. FLY's goes on,
+ * with a few pictures a second (BEHIND_MS), which have its tiles and its weather come as they would in sight.
  * A picture taken of a map out of sight holds it in sight while it is taken (keepInSight). It rests too while FLY's panels move.
  */
 import { useCallback, useSyncExternalStore } from 'react'
 import type { Map as GlMap } from 'maplibre-gl'
-import { onPanelsMoving, panelsMoving, sightOf, type Sight } from '../shell/shown.ts'
+import { isBehind, onPanelsMoving, onSight, panelsMoving, sightOf, type Sight } from '../shell/shown.ts'
 import { cancelFrame, endOfFrame, nextFrame } from './pace.ts'
 import { isLimited } from './quality.ts'
 
 /** A map's sight: its screen's, or in sight for as long as something holds it (keepInSight). */
-interface Held { readonly sight: Sight; hold(): () => void }
+interface Held { readonly sight: Sight; held(): boolean; hold(): () => void }
 function heldOver(screen: Sight): Held {
   let holds = 0
   const told = new Set<() => void>()
@@ -37,6 +38,7 @@ function heldOver(screen: Sight): Held {
         }
       },
     },
+    held: () => holds > 0,
     hold() {
       let held = true
       if (holds++ === 0) tell()
@@ -78,11 +80,14 @@ export function useMapShown(map: GlMap): boolean {
 export function drawInSight(map: GlMap, pace = slowness(map)): () => void {
   const sight = mapSight(map), whole = () => { if (!ended) map.redraw() }
   const now = isLimited() ? () => { endOfFrame(whole) } : map.triggerRepaint.bind(map)
+  // behind another screen, and no picture is being taken of it
+  const behind = () => isBehind(sight.screen) && !sights.get(map)?.held()
   let last = -Infinity, timer: ReturnType<typeof setTimeout> | undefined, ended = false
   const draw = () => {
-    if (!pace) return now()
+    const least = behind() ? Math.max(pace, BEHIND_MS) : pace
+    if (!least) return now()
     if (timer !== undefined) return
-    const wait = last + pace - performance.now()
+    const wait = last + least - performance.now()
     if (wait > 0) {
       timer = setTimeout(() => {
         timer = undefined
@@ -95,12 +100,17 @@ export function drawInSight(map: GlMap, pace = slowness(map)): () => void {
   }
   map.triggerRepaint = () => { if (sight.shown()) draw() }
   const off = sight.onChange((on) => { if (on) draw() })
+  // one that went on behind another screen is drawn as it is now, as that one goes
+  const front = onSight(() => { if (sight.shown() && !behind()) draw() })
   return () => {
     ended = true
     off()
+    front()
     clearTimeout(timer)
   }
 }
+/** The least time from one picture to the next of a map that goes on behind another screen, which has the computer for itself. */
+const BEHIND_MS = 250
 /** The pictures of a map that the processor draws, on a computer that has few cores: each takes all of them, and the rest of the app waits. */
 const SLOW_MS = 250, FEW_CORES = 4
 /** A computer without a graphics card, as a virtual one, has its processor draw the map. */

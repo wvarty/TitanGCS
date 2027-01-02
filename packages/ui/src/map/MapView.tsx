@@ -16,7 +16,7 @@ import { useLimited } from './quality.ts'
 import { readSetting, services, useUnits, useVehicles, writeSetting } from '../stores/index.ts'
 import { useSteady } from '../stores/steady.ts'
 import { useShown } from '../shell/shortcuts.ts'
-import { useSight } from '../shell/shown.ts'
+import { goesOn, useSight } from '../shell/shown.ts'
 import { placeOnReturn } from './place.ts'
 import { offerMap } from './capture.ts'
 import { drawInSight, mapSight, setMapSight } from './sight.ts'
@@ -337,7 +337,7 @@ export function MapView({ provider = '', opens, remember: kept = 'maplast', tilt
       onContextMenu(map.unproject([e.clientX - r.left, e.clientY - r.top]), e)
     }}>
       <div className="gl" ref={box} />
-      {map && <Context value={map}>{tilt && shown && weather && <Weather cloudless={cloudless} />}{children}{tilt && <PointerMark />}</Context>}
+      {map && <Context value={map}>{/* made again it would all come in anew */ tilt && (shown || goesOn(sight.screen)) && weather && <Weather cloudless={cloudless} />}{children}{tilt && <PointerMark />}</Context>}
       {blocked && <span className="pill ghost s12 blocked" role="status">{chosen?.name} blocks this app. Choose another map in Map Type.</span>}
       {failed && <span className="pill ghost s12 blocked" role="status">No map: WebGL could not be started on this computer.</span>}
       <span className="credit">{[chosen?.attribution, tilts && 'Mapzen'].filter(Boolean).join(', ')}</span>

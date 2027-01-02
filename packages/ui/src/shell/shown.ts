@@ -4,6 +4,8 @@ import type { Screen } from './navigation.ts'
 /**
  * Which main screen is in sight, for what draws by itself (a map, the HUD, a loop) to rest while nobody can see it, and to start
  * again at once when it is back. FLY and PLAN stay mounted while another screen is open (Shell.tsx), and so do their loops.
+ * FLY does not rest behind another screen, by the maintainer: its map has its tiles and clouds as it is back, and its camera
+ * is with the vehicle. Only its map's pictures are fewer meanwhile (isBehind, map/sight.ts).
  *
  * - a screen: that one is in sight, and no other
  * - `'none'`: no screen is: on a touch screen a page (TOOLS, MORE, the link) lies over them all
@@ -33,8 +35,14 @@ export const screenInSight = (): InSight => sight
 /** The window is not hidden or minimized. */
 export const windowShown = (): boolean => page?.visibilityState !== 'hidden'
 
-/** Whether `screen` is in sight now; with none named, whether the window is. */
-export const isScreenShown = (screen?: Screen): boolean => windowShown() && (screen === undefined || sight === 'all' || sight === screen)
+/** Whether a screen goes on behind another one. */
+export const goesOn = (screen?: Screen): boolean => screen === 'fly'
+/** Another screen, or a page, lies over `screen`. */
+export const isBehind = (screen?: Screen): boolean => screen !== undefined && sight !== 'all' && sight !== screen
+/** Whether `screen` is in sight now, or goes on as if it were, as FLY does; with none named, whether the window is. */
+export const isScreenShown = (screen?: Screen): boolean => windowShown() && (goesOn(screen) || !isBehind(screen))
+/** Calls `listener` each time another screen is in sight, and as the window is hidden and back. Returns what stops it. */
+export const onSight = subscribe
 
 /** Calls `listener` each time isScreenShown(screen) turns, with what it is now. Returns what stops it. */
 export function onScreenShown(screen: Screen | undefined, listener: (shown: boolean) => void): () => void {

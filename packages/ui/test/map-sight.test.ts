@@ -4,7 +4,7 @@
  */
 import type { Map as GlMap } from 'maplibre-gl'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { Sight } from '../src/shell/shown.ts'
+import { setScreenInSight, type Sight } from '../src/shell/shown.ts'
 import { driftDelay, pixelsOnSheet, type Lens } from '../src/map/drift.ts'
 import { Scene3D, type Line3 } from '../src/map/scene3d.ts'
 import { drawInSight, frameLoop, keepInSight, mapSight, repaint, setMapSight, type Frames } from '../src/map/sight.ts'
@@ -207,6 +207,29 @@ describe('a map out of sight', () => {
     off()
     vi.advanceTimersByTime(1000)
     expect(draw.mock.calls.length - drawn).toBe(cores > 4 || renderer.includes('Intel') ? 1 : 0)
+  })
+  it('goes on behind another screen with four pictures a second, and is drawn at once for a picture of it and as that screen goes', () => {
+    vi.useFakeTimers()
+    const { map } = fakeMap(), draw = vi.mocked(map.triggerRepaint), off = drawInSight(map)
+    try {
+      setScreenInSight('plan')
+      for (let i = 0; i <= 100; i++) {
+        map.triggerRepaint()
+        if (i < 100) vi.advanceTimersByTime(10)
+      }
+      expect(draw).toHaveBeenCalledTimes(5)
+      const release = keepInSight(map)
+      map.triggerRepaint()
+      expect(draw).toHaveBeenCalledTimes(6)
+      release()
+      map.triggerRepaint()
+      expect(draw).toHaveBeenCalledTimes(6)
+      setScreenInSight('fly')
+      expect(draw).toHaveBeenCalledTimes(7)
+    } finally {
+      off()
+      setScreenInSight('all')
+    }
   })
   it('stays in sight until the last picture is done, and tells nothing that was in sight already', () => {
     const { map, sight } = fakeMap(screen(false)), heard: boolean[] = []
