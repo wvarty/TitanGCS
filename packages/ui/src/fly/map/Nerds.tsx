@@ -27,7 +27,7 @@ const byRate = (fps: number, most: number): Tone => (fps >= most * 0.9 ? 'gn' : 
 const byCpu = (ms: number): Tone => (ms < 8 ? 'gn' : ms < 16 ? 'yl' : 'rd')
 const mb = (bytes: number): string => (bytes / 2 ** 20).toFixed(0)
 const signed = (n: number): string => `${n >= 0 ? '+' : ''}${n.toFixed(0)}`
-const modes = { '2d': '2D', '3d': '3D', chase: 'Chase', fpv: 'FPV' } as const
+const modes = { '2d': '2D', '3d': '3D', chase: 'Chase', fpv: 'FPV', globe: 'Globe' } as const
 
 /** Frame times, what the ground is made of and how it loads, the view and the computer, over the map's upper right corner. */
 export function NerdStats() {

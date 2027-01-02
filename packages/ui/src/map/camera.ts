@@ -18,7 +18,7 @@ import { haze } from './fog-setting.ts'
 import { glCameraOf, groundTilesOf, tiledSourceOf, tileManagersOf, type GroundTiles, type Projected } from './internals.ts'
 import { airOf, sky } from './sky.ts'
 import { cancelFrame, nextFrame } from './pace.ts'
-import { FLAT_UNDER } from './globe.ts'
+import { FLAT_UNDER, isFarOut } from './globe.ts'
 import { cameraOf, free, mapMode, note, setMapMode } from './view-mode.ts'
 import { eyeDistance, eyeOf } from './views.ts'
 
@@ -29,8 +29,8 @@ const MAX_PITCH = 80
 const FLAT_FOV = 2, FOV = 36.87, FULL = 25
 /** how far a tilted map is drawn, in meters: as far in the 3D view as from a vehicle, so that as much is seen in both */
 export const FAR = 300_000
-/** Seen from above only (globe.ts FLAT_UNDER): tilted, a whole flat world is a slab with the sky round it, and its edges walls. */
-const farOut = (map: GlMap): boolean => map.getZoom() + 1 < FLAT_UNDER
+/** Seen from above only (globe.ts isFarOut): tilted, a whole flat world is a slab with the sky round it, and its edges walls. */
+const farOut = (map: GlMap): boolean => isFarOut(map.getZoom() + 1)
 /** degrees for a pixel dragged with the middle button, and for one of two fingers */
 const TURN = 0.3, FINGERS = 0.25
 /** the setting that has two fingers on a trackpad turn the map: on until turned off, and off with Limited */

@@ -39,7 +39,7 @@ export function Segmented<T extends string | number>({ value, options, onChange,
       {options.map((o) => (
         <button
           // where none is chosen, the first that can be is the one Tab reaches
-          key={o.value} type="button" role="radio" aria-checked={o.value === value} tabIndex={o.value === value || (!options.some((x) => x.value === value) && o === options.find((x) => !x.disabled && !x.away)) ? 0 : -1} disabled={o.disabled} data-tip={o.tip}
+          key={o.value} type="button" role="radio" aria-checked={o.value === value} tabIndex={o.value === value || (!options.some((x) => x.value === value && !x.away) && o === options.find((x) => !x.disabled && !x.away)) ? 0 : -1} disabled={o.disabled} data-tip={o.tip}
           {...(o.away && { inert: true, 'aria-hidden': true })} className={cx('sg', o.value === value && 'sel', o.away !== undefined && 'comes', o.away === false && 'on')} data-value={o.value} onClick={() => onChange?.(o.value)}
         >
           {o.away === undefined ? o.label : <span>{o.label}</span>}

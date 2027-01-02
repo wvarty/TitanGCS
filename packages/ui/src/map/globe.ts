@@ -18,8 +18,13 @@ export const useGlobe = (): boolean => {
 }
 /** the furthest out a globe goes, as the map's bar has it: all of it is seen there */
 export const GLOBE_LEAST = 3
-/** From further out than this, as the map's bar has it, a map is seen from above only, with north up: a globe and a flat one. By the maintainer. */
-export const FLAT_UNDER = 8
+/**
+ * From further out than this a map is seen from above only, with north up: a globe and a flat one. There is
+ * no 3D to choose there, nor 2D on a globe, which is neither (view-mode.ts useViews). By the maintainer.
+ */
+export const FLAT_UNDER = 6
+/** Whether a zoom, as the map's bar has it, is further out. By what the bar reads: a globe's own goes a little up and down as it is moved. */
+export const isFarOut = (zoom: number): boolean => Math.round(zoom) < FLAT_UNDER
 
 /** How far from the middle of a globe, at `c`, a sheet over it goes to be all that is seen from `eye`, in the map's own measure; 0 on a flat map. */
 export function horizonOf(earth: Earth, eye: { x: number; y: number; alt: number }, c: { x: number; y: number }): number {

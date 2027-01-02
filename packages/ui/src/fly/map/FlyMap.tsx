@@ -10,7 +10,7 @@ import type { VehicleInfo } from '@tgcs/core/api/link.ts'
 import type { CurrentState } from '@tgcs/core/state/current-state.ts'
 import { unitText } from '@tgcs/core/util/units.ts'
 import { Checkbox, Disc, Icon, Menu, Segmented, type MenuEntry } from '../../components/index.ts'
-import { rigged, useInside, useMapMode, type MapMode } from '../../map/view-mode.ts'
+import { useInside, useMapMode, useViews, type MapMode } from '../../map/view-mode.ts'
 import { LEAST, ModelLayer } from '../../map/ModelLayer.tsx'
 import { baseOf, posesOf } from '../../map/poses.ts'
 import { wayCame, type Flown } from '../../map/track-math.ts'
@@ -200,12 +200,12 @@ function Recenter({ touch = false }: { touch?: boolean }) {
 }
 /**
  * From above, from the side, behind the vehicle and from it: the one map's views. The last two go with a vehicle, and are
- * there while one is connected that knows where it is (`vehicle`). `children`:
+ * there while one is connected that knows where it is (`vehicle`); the first two are not from far out (view-mode.ts useViews). `children`:
  * what is before them. After them the HUD's tick, which comes and goes with the view from the vehicle, and then the tick for
  * the aircraft around, always.
  */
 function ViewSwitch({ vehicle, children }: { vehicle: boolean; children?: ReactNode }) {
-  const [mode, setMode] = useMapMode()
+  const [mode, setMode] = useMapMode(), there = useViews(vehicle)
   const [hud, setHud] = useSetting(keys3D.hud, in3D.hud)
   // TP's ADSB of its settings (enableadsb), at hand on the map by the maintainer. It asks for no server here, as Map Settings
   // does where it is turned on: the one that was set, or the one there is without
@@ -218,8 +218,8 @@ function ViewSwitch({ vehicle, children }: { vehicle: boolean; children?: ReactN
     <>
       {children}
       {!limited && <Segmented<'2d' | '3d' | 'chase' | 'fpv'> look="accent" label="View" value={mode} onChange={setMode} options={[
-          { value: '2d', label: '2D', tip: 'From above' }, { value: '3d', label: '3D', tip: 'Or drag with the middle button' },
-          { value: 'chase', label: 'Chase', away: !vehicle, tip: 'Behind the vehicle. Drag to go round it, scroll to come closer' }, { value: 'fpv', label: 'FPV', away: !vehicle, tip: `From the vehicle (${keysText('Alt+F')})` },
+          { value: '2d', label: '2D', away: !there['2d'], tip: 'From above' }, { value: '3d', label: '3D', away: !there['3d'], tip: 'Or drag with the middle button' },
+          { value: 'chase', label: 'Chase', away: !there.chase, tip: 'Behind the vehicle. Drag to go round it, scroll to come closer' }, { value: 'fpv', label: 'FPV', away: !there.fpv, tip: `From the vehicle (${keysText('Alt+F')})` },
         ]} />}
       {/* the HUD's tick, before the aircraft's: it comes and goes with the view from the vehicle, making and giving up its room (fly.css) */}
       <span className={mode === 'fpv' ? 'fly-comes on' : 'fly-comes'} inert={mode !== 'fpv'} aria-hidden={mode !== 'fpv' || undefined}><Checkbox checked={hud} onChange={setHud}>HUD</Checkbox></span>
@@ -230,13 +230,13 @@ function ViewSwitch({ vehicle, children }: { vehicle: boolean; children?: ReactN
 const VIEWS: [MapMode, string][] = [['2d', '2D'], ['3d', '3D'], ['chase', 'Chase'], ['fpv', 'FPV']]
 /** The same views for a finger: one button, which says the view there is. */
 function TouchViews({ vehicle }: { vehicle: boolean }) {
-  const [mode, setMode] = useMapMode(), limited = useLimited()
+  const [mode, setMode] = useMapMode(), limited = useLimited(), there = useViews(vehicle), views = VIEWS.filter(([m]) => there[m])
   const [anchor, setAnchor] = useState<Element>()
-  if (limited) return null
+  if (limited || !views.length) return null
   return (
     <>
-      <button type="button" className="tmap" aria-label="View" onClick={(e) => setAnchor(e.currentTarget)}><Icon name="cube" size={22} />{VIEWS.find(([m]) => m === mode)![1]}</button>
-      {anchor && <Menu anchor={anchor} label="View" onClose={() => setAnchor(undefined)} entries={VIEWS.filter(([m]) => vehicle || !rigged(m)).map(([m, label]) => ({ label, checked: m === mode, onSelect: () => { setMode(m); setAnchor(undefined) } }))} />}
+      <button type="button" className="tmap" aria-label="View" onClick={(e) => setAnchor(e.currentTarget)}><Icon name="cube" size={22} />{views.find(([m]) => m === mode)?.[1] ?? 'View'}</button>
+      {anchor && <Menu anchor={anchor} label="View" onClose={() => setAnchor(undefined)} entries={views.map(([m, label]) => ({ label, checked: m === mode, onSelect: () => { setMode(m); setAnchor(undefined) } }))} />}
     </>
   )
 }

@@ -9,7 +9,8 @@ import { track } from '../analytics/track.ts'
 import { useSyncExternalStore } from 'react'
 import type { Map as GlMap } from 'maplibre-gl'
 import { settle } from './camera.ts'
-import { useMap } from './MapView.tsx'
+import { isFarOut, useGlobe } from './globe.ts'
+import { useMap, useZoom } from './MapView.tsx'
 import { isLimited } from './quality.ts'
 
 /** from above; from the side, free; behind the vehicle; from the vehicle */
@@ -97,4 +98,9 @@ export function useMapMode(): [MapMode, (mode: MapMode) => void] {
     if (m !== mapMode(map)) track(named('map', m, 'view_chosen'))
     setMapMode(map, m)
   }]
+}
+/** Which views there are to choose from now. `vehicle`: one is connected that knows where it is, with which Chase and FPV go. */
+export function useViews(vehicle: boolean): Readonly<Record<MapMode, boolean>> {
+  const far = isFarOut(useZoom()), globe = useGlobe()
+  return { '2d': !(far && globe), '3d': !far, chase: vehicle, fpv: vehicle }
 }

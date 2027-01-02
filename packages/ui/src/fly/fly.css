@@ -11,7 +11,10 @@
 .map>.over .fly-view :is(.seg,.ckl){height:auto;border-radius:var(--r3);background:var(--tk-mapButton-background);box-shadow:var(--line-glass)}
 /* the mark of the button that brings the map back, while the map goes with the vehicle at another zoom than the button's: at that one it is lit all over */
 .map>.over .disc.centered{color:var(--cy)}
-.fly-view>.seg{align-items:stretch}
+.fly-view>.seg{align-items:stretch;transition:padding var(--normal) var(--ease),margin var(--normal) var(--ease),opacity var(--normal) var(--ease),visibility var(--normal)}
+/* none of them is there: a globe from far out, without a vehicle */
+.fly-view>.seg:not(:has(>.sg.on)){padding:0;margin-right:-8px;opacity:0;visibility:hidden}
+@media (prefers-reduced-motion:reduce){.fly-view>.seg{transition:none}}
 .fly-view>.seg>.sg{height:auto;border-radius:var(--r3)}
 /* the ticks beside it, for the aircraft around and for the HUD */
 .fly-view .ckl{padding:0 12px 0 10px;font-weight:var(--w6)}

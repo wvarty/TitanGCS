@@ -486,6 +486,35 @@ for (const view of ['2D', '3D'])
     await expect(shown('2D')).toBeChecked()
   })
 
+test('zoomed out past 6 a globe is neither 2D nor 3D, and a flat map is 2D', async ({ started: { page } }) => {
+  const view = (name: string) => page.getByRole('radiogroup', { name: 'View' }).getByRole('radio', { name, exact: true })
+  const rail = page.getByRole('slider', { name: 'Zoom', exact: true })
+  const zoom = async (key: 'ArrowDown' | 'ArrowUp', to: number) => {
+    await rail.focus()
+    for (let at = Number(await rail.getAttribute('aria-valuenow')); at !== to; at += key === 'ArrowUp' ? 1 : -1) await page.keyboard.press(key)
+    await expect(rail).toHaveAttribute('aria-valuenow', String(to))
+  }
+  await expect(view('2D')).toBeChecked()
+  await zoom('ArrowDown', 6)
+  await expect(view('2D')).toBeChecked()
+  // it tilts there still, and stays so; further out it is level again
+  await view('3D').click()
+  await page.waitForTimeout(2500)
+  await expect(view('3D')).toBeChecked()
+  await expect(view('2D')).toBeVisible()
+  await zoom('ArrowDown', 5)
+  for (const name of ['2D', '3D']) await expect(view(name)).toHaveCount(0)
+  await expect(view('Chase')).toBeVisible()
+  await zoom('ArrowUp', 6)
+  await expect(view('2D')).toBeChecked()
+  await zoom('ArrowDown', 5)
+  await page.getByRole('button', { name: 'Map settings' }).click()
+  await page.getByRole('dialog', { name: 'Map settings' }).getByRole('combobox', { name: 'Map shape' }).click()
+  await page.getByRole('option', { name: 'Flat', exact: true }).click()
+  await expect(view('2D')).toBeChecked()
+  await expect(view('3D')).toHaveCount(0)
+})
+
 test('the map: it glides with the vehicle until it is dragged, zooms in steps too small to see, and keeps the points marked on it', async ({ started: { app, page, userData } }) => {
   // a window that is not shown is slow to answer, and there is much to do here
   test.setTimeout(300_000)

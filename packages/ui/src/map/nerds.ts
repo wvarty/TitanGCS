@@ -16,6 +16,7 @@ import { posesOf } from './poses.ts'
 import { frameLoop, mapSight } from './sight.ts'
 import { airOf } from './sky.ts'
 import { DEM, waitingHeights } from './terrain.ts'
+import { isFarOut, isGlobe } from './globe.ts'
 import { mapMode, type MapMode } from './view-mode.ts'
 
 /** a bar for each frame, two pixels wide, in 320 */
@@ -38,7 +39,7 @@ export interface Nerds {
   fetch: number; mesh: number
   failed: number; noData: number; offline: number; error: string
   waiting: number; source: string
-  mode: MapMode; connected: boolean
+  mode: MapMode | 'globe'; connected: boolean
   heading: number; pitch: number; fov: number
   range: number; hazeFrom: number; hazeTo: number; maxZoom: number
   zone: number; moves: number
@@ -184,7 +185,7 @@ export class NerdMeter {
       drawn: ground.length, onGpu: pictures, known, zooms, bytes, budget, ...this.#queue,
       loaded: this.#loaded, perSecond: this.#times.length, fetch: this.#fetch, mesh: this.#mesh, ...bad, error: this.#error,
       waiting: waitingHeights(), source: elevationSource(readSetting(ELEVATION_SOURCE, '')),
-      mode: mapMode(map), connected: Object.keys(useVehicles.getState().vehicles).length > 0,
+      mode: mapMode(map) === '2d' && isGlobe() && isFarOut(map.getZoom() + 1) ? 'globe' : mapMode(map), connected: Object.keys(useVehicles.getState().vehicles).length > 0,
       heading: (map.getBearing() + 360) % 360, pitch: map.getPitch() - 90, fov: map.getVerticalFieldOfView(),
       range, hazeFrom: range * EDGE_FROM, hazeTo: range * EDGE_TO, maxZoom: Math.round(deepest(map)) + 1,
       zone: zoneFor(center.lat, center.lng), moves: posesOf(map).moves, ...this.#card(), heap: heap?.usedJSHeapSize ?? 0, heapMost: heap?.jsHeapSizeLimit ?? 0,
