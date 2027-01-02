@@ -7,13 +7,16 @@ import { echoAt, stormsOf, type Radar } from './radar.ts'
 export interface Rains { world?: Radar | undefined; region?: Radar | undefined; local?: Radar | undefined }
 const TIERS = ['world', 'region', 'local'] as const
 
+/** tilted by less than this, as its sine, a map has no streaks of falling rain: there nothing is seen of them (weather-shaders.ts, trailVertex) */
+const FALLS = 0.1
 /**
- * How much of the rain's colors a map shows, 0..1, by its tilt in degrees: they are a radar's, to be read from above, and are gone
- * soon after 20 degrees, where the falling rain and the clouds are left.
+ * What a map shows of the rain by its tilt in degrees and by how much of a globe it is, 0..1. `colors`, 0..1: they are a radar's, to
+ * be read from above, and are gone soon after 20 degrees, on a globe too, where the clouds are left and the rain that falls. That
+ * doesn't round a globe, of which so much is seen that it would fall from space.
  */
-export const rainColors = (tilt: number): number => {
+export const rainSeen = (tilt: number, turned = 0): { colors: number; falls: boolean } => {
   const t = Math.min(1, Math.max(0, (tilt - 20) / 10))
-  return 1 - t * t * (3 - 2 * t)
+  return { colors: 1 - t * t * (3 - 2 * t), falls: Math.sin(tilt * Math.PI / 180) > FALLS && turned < 1 }
 }
 
 /** the rain of each map while it is shown */

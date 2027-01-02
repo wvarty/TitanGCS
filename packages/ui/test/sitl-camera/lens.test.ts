@@ -1,6 +1,6 @@
 /** The rain on a simulated vehicle's camera: how the drops on its lens come, run and go, and how hard the map says it rains. */
 import { describe, expect, it } from 'vitest'
-import { rainColors } from '../../src/map/rain-map.ts'
+import { rainSeen } from '../../src/map/rain-map.ts'
 import { rainAt } from '../../src/map/shown-sky.ts'
 import { nothing } from '../../src/map/weather.ts'
 import { DROP_FLOATS, dropsIn, LensWater, MOST_DROPS, type Weather } from '../../src/sitl/camera/lens.ts'
@@ -98,8 +98,12 @@ it('is as hard as the map has it: the radar’s, and the forecast’s where no r
   expect(rainAt({ radar: undefined, field }, 0.9, 0.9)).toBe(0)
 })
 
-it('has its colors on a map that is tilted by up to 20 degrees', () => {
-  expect([0, 15, 20].map(rainColors)).toEqual([1, 1, 1])
-  expect(rainColors(25)).toBeCloseTo(0.5)
-  expect([30, 60, 85].map(rainColors)).toEqual([0, 0, 0])
+it('has its colors on a map that is tilted by up to 20 degrees, a globe too', () => {
+  for (const turned of [0, 0.5, 1]) {
+    const colors = (tilt: number) => rainSeen(tilt, turned).colors
+    expect([0, 15, 20].map(colors)).toEqual([1, 1, 1])
+    expect(colors(25)).toBeCloseTo(0.5)
+    expect([30, 60, 85].map(colors)).toEqual([0, 0, 0])
+  }
+  expect([rainSeen(0), rainSeen(45), rainSeen(45, 1)].map((r) => r.falls)).toEqual([false, true, false])
 })

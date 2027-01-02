@@ -8,7 +8,7 @@ import { cameraEye } from './eye.ts'
 import { earthOf, earthUniforms, horizonOf, layOver } from './globe.ts'
 import { isReady, rendererOf } from './scene3d.ts'
 import { CloudMap } from './cloud-map.ts'
-import { rainColors, RainMap } from './rain-map.ts'
+import { RainMap, rainSeen } from './rain-map.ts'
 import { Relief } from './relief.ts'
 import { repaint } from './sight.ts'
 import type { WeatherSky } from './clouds.ts'
@@ -26,9 +26,6 @@ function texture(size: number, channels: 1 | 4) {
 
 /** the ground's points each way, and how many of the screen's pixels each way are one of the shadows', which are soft */
 const POINTS = 65, COARSE = 2
-
-/** tilted by less than this, as its sine, a map has no streaks of falling rain: there nothing is seen of them (weather-shaders.ts, trailVertex) */
-const FALLS = 0.1
 
 /** how much of a texture is once around the world, 0 for one of less than that */
 const worldIn = (span: number) => (span >= 1 ? 1 / span : 0)
@@ -118,8 +115,8 @@ export function weatherLayer(map: GlMap, id: string, { grid, rows }: Field, of: 
       const horizon = map.getPitch() + map.getVerticalFieldOfView() / 2 - 90
       u.enabled.value.x = Math.max(0, Math.min(1, (.25 * map.getVerticalFieldOfView() - horizon) / 20))
       radar?.lay(u, c.x, c.y, scale)
-      // no rain falls round a globe, of which so much is seen that it would fall from space: its colors are there at any tilt
-      u.colored.value = Math.max(rainColors(map.getPitch()), earth.turned)
+      const seen = rainSeen(map.getPitch(), earth.turned)
+      u.colored.value = seen.colors
       if (sky) {
         sky.clouds.lay(u, c.x, c.y, scale, now)
         // the sun is in the northwest, as on the clouds, and half way up
@@ -143,7 +140,7 @@ export function weatherLayer(map: GlMap, id: string, { grid, rows }: Field, of: 
       // a flat map has no depth, and nothing that could be before what lies on it
       laid.depthTest = map.getTerrain() !== null
       renderer.render(over, camera)
-      const falls = wet && u.tilt.value > FALLS && earth.turned < 1
+      const falls = wet && seen.falls
       if (falls && isReady(map, renderer, scene, camera)) renderer.render(scene, camera)
       if (looking) repaint(map)
       // MapLibre coalesces requests from the vehicle, controls and weather.
