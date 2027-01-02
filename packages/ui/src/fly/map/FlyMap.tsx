@@ -27,7 +27,9 @@ import { HudPane } from '../hud/HudPane.tsx'
 import { defaults as in3D, keys as keys3D } from '../../map3d/settings.ts'
 import { PAD } from './clearance.ts'
 import { useMapEdges } from './edges.ts'
+import { useScreenButton } from '../../shell/screen-button.ts'
 import { keysText } from '../../shell/shortcut-list.ts'
+import type { IconName } from '../../theme/Icon.tsx'
 import { useShortcut } from '../../shell/shortcuts.ts'
 import { AreaSelect, MapView, NorthButton, PropagationLayer, MapMarker, recordTracks, Scale, useMap, useTrack, useZoom, VehicleLayer, ZoomRail, type LngLat, type MapViewProps } from '../../map/index.ts'
 import { HEIGHTS, windColor, windIn } from '../../map/wind.ts'
@@ -218,15 +220,22 @@ function ViewSwitch({ vehicle, children }: { vehicle: boolean; children?: ReactN
     <>
       {children}
       {!limited && <Segmented<'2d' | '3d' | 'chase' | 'fpv'> look="accent" label="View" value={mode} onChange={setMode} options={[
-          { value: '2d', label: <Icon name="flat" size={18} />, name: '2D', away: !there['2d'], tip: 'Top-down perspective' },
-          { value: '3d', label: <Icon name="cube" size={18} />, name: '3D', away: !there['3d'], tip: 'Tilted 3D perspective' },
-          { value: 'chase', label: 'Chase', away: !there.chase, tip: 'Behind the vehicle. Drag to go round it, scroll to come closer' }, { value: 'fpv', label: 'FPV', away: !there.fpv, tip: `From the vehicle (${keysText('Alt+F')})` },
+          { value: '2d', label: <ViewIcon of="2d" size={18} />, name: '2D', away: !there['2d'], tip: 'Top-down perspective' },
+          { value: '3d', label: <ViewIcon of="3d" size={18} />, name: '3D', away: !there['3d'], tip: 'Tilted 3D perspective' },
+          { value: 'chase', label: <ViewIcon of="chase" size={18} />, name: 'Chase', away: !there.chase, tip: 'Chase perspective' },
+          { value: 'fpv', label: <ViewIcon of="fpv" size={18} />, name: 'FPV', away: !there.fpv, tip: `FPV perspective (${keysText('Alt+F')})` },
         ]} />}
       {/* the HUD's tick, before the aircraft's: it comes and goes with the view from the vehicle, making and giving up its room (fly.css) */}
       <span className={mode === 'fpv' ? 'fly-comes on' : 'fly-comes'} inert={mode !== 'fpv'} aria-hidden={mode !== 'fpv' || undefined}><Checkbox checked={hud} onChange={setHud}>HUD</Checkbox></span>
       <Checkbox checked={traffic} onChange={setTraffic}>ADS-B</Checkbox>
     </>
   )
+}
+const ICONS: Record<Exclude<MapMode, 'chase'>, IconName> = { '2d': 'flat', '3d': 'cube', fpv: 'goggles' }
+/** A view's picture. Chase has the vehicle's own, as FLY's button has. */
+function ViewIcon({ of, size }: { of: MapMode; size: number }) {
+  const own = useScreenButton()('fly').icon
+  return <Icon name={of === 'chase' ? own : ICONS[of]} size={size} />
 }
 const VIEWS: [MapMode, string][] = [['2d', '2D'], ['3d', '3D'], ['chase', 'Chase'], ['fpv', 'FPV']]
 /** The same views for a finger: one button, which says the view there is. */
@@ -236,7 +245,7 @@ function TouchViews({ vehicle }: { vehicle: boolean }) {
   if (limited || !views.length) return null
   return (
     <>
-      <button type="button" className="tmap" aria-label="View" onClick={(e) => setAnchor(e.currentTarget)}><Icon name={mode === '2d' && there['2d'] ? 'flat' : 'cube'} size={22} />{views.find(([m]) => m === mode)?.[1] ?? 'View'}</button>
+      <button type="button" className="tmap" aria-label="View" onClick={(e) => setAnchor(e.currentTarget)}><ViewIcon of={there[mode] ? mode : '3d'} size={22} />{views.find(([m]) => m === mode)?.[1] ?? 'View'}</button>
       {anchor && <Menu anchor={anchor} label="View" onClose={() => setAnchor(undefined)} entries={views.map(([m, label]) => ({ label, checked: m === mode, onSelect: () => { setMode(m); setAnchor(undefined) } }))} />}
     </>
   )

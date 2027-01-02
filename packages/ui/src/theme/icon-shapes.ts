@@ -17,6 +17,8 @@ export const shapes = {
   cube: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/>',
   // one side of the cube, seen straight on: the map from above, beside the cube for it at a tilt
   flat: '<path d="M4.67 4.67h14.66v14.66H4.67z"/>',
+  // what one flies with, from the front: its strap at the sides, and two antennas, round at their ends
+  goggles: '<path d="M5.5 8.5h13l1.5 2v6l-2 2h-3.5l-1.5-2h-2l-1.5 2H6l-2-2v-6z"/><path d="M4 12.5H1.5M20 12.5h2.5M8 8.5L6.95 5M16 8.5L17.05 5"/><path stroke-width="3.6" d="M6.95 5h.01M17.05 5h.01"/>',
   dl: '<path d="M12 4v11M7.5 11l4.5 4.5 4.5-4.5M5 20h14"/>',
   down: '<path d="M6 9l6 6 6-6"/>',
   ext: '<path d="M14 5h5v5M19 5l-8 8M11 6H5v13h13v-6"/>',
@@ -93,7 +95,7 @@ export const shapes = {
   boat: '<path d="M2.5 13h19l-3.2 6H6.2a2 2 0 0 1-1.8-1.2z"/><path d="M6.5 13l1-4.5h6.2l2.8 4.5M10 8.5V5"/>',
   copter: '<circle cx="6" cy="6" r="3.2"/><circle cx="18" cy="6" r="3.2"/><circle cx="6" cy="18" r="3.2"/><circle cx="18" cy="18" r="3.2"/><path d="M8.3 8.3L10 10M15.7 8.3L14 10M8.3 15.7L10 14M15.7 15.7L14 14"/><rect x="9.75" y="9.75" width="4.5" height="4.5" rx="1"/>',
   heli: '<path d="M1.5 6H21M11 6v2.9"/><ellipse cx="10.5" cy="13.4" rx="6.7" ry="4.5"/><path d="M16.9 12l5-.7M16.6 15l5.3-1.7M22.2 9.2v6.3"/>',
-  quadplane: '<circle cx="4.7" cy="5.2" r="2.7"/><circle cx="19.3" cy="5.2" r="2.7"/><circle cx="4.7" cy="18.8" r="2.7"/><circle cx="19.3" cy="18.8" r="2.7"/><path d="M12 2.3c1 0 1.5 1.1 1.5 2.5v4l7.7 2.3V13l-7.7-.6v4.4l1.7 1.3v1.7l-3.2-.7-3.2.7v-1.7l1.7-1.3v-4.4L2.8 13v-1.9l7.7-2.3v-4c0-1.4.5-2.5 1.5-2.5z"/>',
+  quadplane: '<path d="M12 3.5c1.1 0 1.7 1.4 1.7 3.4v1.35h6c1.2 0 1.8 1.4 1.8 4.7l-7.9 1-.5 3.3 1.1.4c.7.25 1 .95 1 2.35H8.8c0-1.4.3-2.1 1-2.35l1.1-.4-.5-3.3-7.9-1c0-3.3.6-4.7 1.8-4.7h6V6.9c0-2 .6-3.4 1.7-3.4z"/><path d="M5.5 8.25V3.75M18.5 8.25V3.75M5.5 13.4v4.85M18.5 13.4v4.85"/>',
   rover: '<rect x="7.6" y="4" width="8.8" height="16" rx="2.4"/><rect x="2" y="5.2" width="3.2" height="5" rx="1.1"/><rect x="18.8" y="5.2" width="3.2" height="5" rx="1.1"/><rect x="2" y="13.8" width="3.2" height="5" rx="1.1"/><rect x="18.8" y="13.8" width="3.2" height="5" rx="1.1"/>',
   sub: '<path d="M6 10.2h8.3c3 0 4.9 1.2 6.4 2.8v2.6c-1.5 1.6-3.4 2.9-6.4 2.9H6c-2.7 0-4.3-1.9-4.3-4.15S3.3 10.2 6 10.2z"/><path d="M7.2 10.2L8 7.3h4.8l.8 2.9M10.2 7.3V4.8h2M22.4 12v4.7"/><circle cx="6" cy="14.35" r=".8" fill="currentColor"/><circle cx="10" cy="14.35" r=".8" fill="currentColor"/><circle cx="14" cy="14.35" r=".8" fill="currentColor"/>',
 } as const
