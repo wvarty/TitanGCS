@@ -57,7 +57,7 @@ GitHub Actions, `.github/workflows/ci.yml`:
 - **android**, on every push and pull request: the Android app's `.apk` (`corepack pnpm --filter @tgcs/mobile apk`), with the same
   version. It is signed by the key in the `ANDROID_KEYSTORE` secret; the app has no updater, and a newer one is installed over it.
 - **publish**, after package, android and check, on pushes to `development` and `main` only: a push to `development` replaces the `development-build` prerelease, and a
-  push to `main` creates the `TitanGCS-<version>` release, marked latest. The in-app updater reads both
+  push to `main` creates the `TitanGCS-<version>` release, marked latest (`gh workflow run ci.yml --ref main -f update=true` updates the newest one in place instead). The in-app updater reads both
   (`<releases>/latest/download/version.txt`, and `<releases>/download/development-build/version.txt` for Dev
   updates), as the app is opened; every build's version ends in CI's run number (`0.5.0.123`), so nobody has to raise
   it for an update to be seen. An update is the app's own code (`*-code-*.br`, 9 MB); one of Electron, `resources/`, `start.ts` or

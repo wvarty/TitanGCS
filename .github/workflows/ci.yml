@@ -7,6 +7,11 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+    inputs:
+      update:
+        description: "On main: update the newest release in place instead of making a new one"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -170,6 +175,7 @@ jobs:
       contents: write
     env:
       IS_DEV: ${{ github.ref == 'refs/heads/development' }}
+      UPDATE: ${{ github.ref == 'refs/heads/main' && inputs.update == true }}
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
@@ -209,6 +215,8 @@ jobs:
           else
             channel=main
             export RELEASE_TITLE="TitanGCS $VERSION"
+            # one that is updated has its notes from the release before it: its own tag is left out, in this copy only
+            if [ "$UPDATE" = true ]; then git tag -d "$(gh release view --json tagName --jq .tagName)"; fi
           fi
           bash .github/scripts/release-notes.sh "$channel" notes/release-notes.md notes/ChangeLog.txt
           cat notes/release-notes.md >> "$GITHUB_STEP_SUMMARY"
@@ -226,8 +234,29 @@ jobs:
             dist/*/*.dmg dist/*/*.zip dist/*/*.exe dist/*/*.AppImage dist/*/*.deb dist/*/*.apk dist/*/*.br \
             checksums.txt version.txt notes/ChangeLog.txt
 
+      - name: Update the newest release
+        if: ${{ env.UPDATE == 'true' }}
+        shell: bash
+        env:
+          VERSION: ${{ steps.files.outputs.VERSION }}
+        run: |
+          set -euo pipefail
+          old=$(gh release view --json tagName --jq .tagName) new="TitanGCS-$VERSION"
+          [ "${old%.*}" = "${new%.*}" ] || { echo "$old is another version than $new" >&2; exit 1; }
+          bash .github/scripts/release-tag.sh "$new"
+          # version.txt is the last: with it the app sees that there is an update
+          gh release upload "$old" --clobber \
+            dist/*/*.dmg dist/*/*.zip dist/*/*.exe dist/*/*.AppImage dist/*/*.deb dist/*/*.apk dist/*/*.br
+          gh release upload "$old" --clobber checksums.txt notes/ChangeLog.txt
+          gh release upload "$old" --clobber version.txt
+          # those with the build's number in their names have not been replaced
+          for f in $(gh release view "$old" --json assets --jq '.assets[].name'); do
+            case $f in "$old"-*) gh release delete-asset "$old" "$f" --yes ;; esac
+          done
+          gh release edit "$old" --tag "$new" --verify-tag --latest --title "TitanGCS $VERSION" --notes-file notes/release-notes.md
+
       - name: Publish release
-        if: ${{ env.IS_DEV != 'true' }}
+        if: ${{ env.IS_DEV != 'true' && env.UPDATE != 'true' }}
         shell: bash
         env:
           VERSION: ${{ steps.files.outputs.VERSION }}
