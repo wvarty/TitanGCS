@@ -1,22 +1,20 @@
 /** The map's clouds (map/cloud-map.ts) for the cameras, whose own WebGL has them on the card once for all vehicles. */
 import { FINE_NOISE, fineNoise, OCTAVES, octaveAt, PUFFS, squareAt, STREAKS, streakAt } from '../../map/cloud-pattern.ts'
+import { murkAt } from '../../map/deck.ts'
 import { modelAt } from '../../map/model-cloud.ts'
 import type { ShownSky } from '../../map/shown-sky.ts'
 import { filter, sharpen, type GL, type Values } from './gl.ts'
 
 /** the first of the texture units they take, after the ground's */
 const UNIT = 6
-/** how far under them the camera is before they are all there, m: as on the map (map/clouds.ts) */
+/** how far under them the camera is before the ice over them is all there, m: as on the map (map/clouds.ts) */
 const RISE = 900
 
-/**
- * How high they are over the camera (below 0: under it), and how much of them and of the ice over them is seen: they thin out
- * towards their own height, where they would be a wall. All in m, above the sea but for `low`.
- */
-export function deckAt({ low, base }: Pick<ShownSky, 'low' | 'base'>, alt: number): { over: number; strength: number; veil: number } {
-  const over = base - alt
-  const near = Math.min(1, Math.max(0, over > 0 ? over / Math.min(RISE, low * 0.6) : -over / Math.max(250, low * 0.7)))
-  return { over, strength: near * near * (3 - 2 * near), veil: Math.min(1, Math.max(0, over / RISE)) }
+/** How high they are over the camera (below 0: under it), how much it is in them, and how much of the ice over them is seen. In m, above the sea. */
+export function deckAt({ base }: Pick<ShownSky, 'base'>, alt: number): { over: number; murk: number; veil: number } {
+  // never right at their height, from where they are neither under nor over it
+  const over = Math.abs(base - alt) < 0.5 ? 0.5 : base - alt
+  return { over, murk: murkAt(over), veil: Math.min(1, Math.max(0, over / RISE)) }
 }
 
 export class SkyClouds {

@@ -313,13 +313,13 @@ export class Renderer {
     const { clouds } = this.#shared, unit = 1 / meters
     Object.assign(common, clouds.lay(here.x, here.y, unit), { u_clouds: CLOUDS, u_scene_px: [1 / f.scene.width, 1 / f.scene.height] })
     if (clouds.sky) {
-      const { over, strength, veil } = deckAt(clouds.sky, alt)
-      common['u_deck'] = [over, strength, veil, (2 * ty) / f.scene.height]
+      const { over, murk, veil } = deckAt(clouds.sky, alt)
+      common['u_deck'] = [over, murk, veil, (2 * ty) / f.scene.height]
       gl.bindFramebuffer(gl.FRAMEBUFFER, f.clouds.frame)
       gl.viewport(0, 0, f.clouds.width, f.clouds.height)
       // not what is drawn into
       this.#bind(CLOUDS, gl.TEXTURE_2D, this.#shared.noise)
-      bindProgram(gl, programs.clouds, { ...common, ...looks, u_deck: [over, strength, veil, (2 * ty) / f.clouds.height] })
+      bindProgram(gl, programs.clouds, { ...common, ...looks, u_deck: [over, murk, veil, (2 * ty) / f.clouds.height] })
       this.#shared.fill()
     }
     this.#bind(CLOUDS, gl.TEXTURE_2D, f.clouds.texture)

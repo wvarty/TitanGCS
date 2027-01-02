@@ -1,6 +1,7 @@
 /** The camera's shaders: the ones of the maintainer's ardupilot-sitl (sitl_video.py), in WebGL 2's language. */
 import { EARTH_RADIUS } from '@tgcs/core/mission/geodesy.ts'
 import { AIR_HEIGHT, airShader, DIMS } from '../../map/air.ts'
+import { SIGHT } from '../../map/deck.ts'
 import { lensFlare, madeClouds, madeSky } from '../../map/made-clouds.ts'
 import { cloudMap } from '../../map/weather-shaders.ts'
 import { HEIGHT, IMAGE } from './layers.ts'
@@ -42,6 +43,22 @@ vec3 airColor(vec3 d) {
     vec3 level = normalize(vec3(d.xy + vec2(1e-5, 0.0), 0.0)), c = skyColor(level);
     return mix(foggy(c, u_fog.w), dullSky(level), u_rain.x);
 }
+vec3 rainCloud(vec3 c, vec3 d) {      // over all that is there, with some of its shape
+    if (u_rain.x <= 0.0) return c;
+    vec2 at = (u_cam.xy + d.xy * 1100.0 / max(d.z, 0.04) - u_drift) / 9000.0;
+    float shape = texture(u_noise, at).r * 0.6 + texture(u_noise, at * 2.7 + 0.4).r * 0.4 - 0.5;
+    return mix(c, dullSky(d) * (1.0 + 0.55 * shape * smoothstep(0.02, 0.35, d.z)), u_rain.x);
+}
+float skyKept(vec3 d) {       // through the fog and the rain between here and the sky, as far as they are deep
+    float fog = u_fog.x * exp(-max(u_cam.z - u_fog.z, 0.0) * u_fog.y) / u_fog.y + u_rain.y * 1000.0 * (1.0 - u_rain.x);
+    return exp(-fog / max(d.z, 0.01));
+}
+`
+// What an eye sees that is in the weather's clouds: what is near, and of the sky and the ground alike then only them.
+const murk = `vec3 murky(vec3 c, float dist) {
+    if (u_live < 0.5 || u_deck.y <= 0.0) return c;
+    return mix(c, mix(u_cloudlight * inside(), dullSky(vec3(0.0, 0.0, 1.0)), u_rain.x), u_deck.y * inCloud(vec2(0.0), 1.0) * (1.0 - exp(-dist / ${SIGHT.toFixed(1)})));
+}
 `
 
 export const skyVertex = `${head}
@@ -54,20 +71,12 @@ void main() {
 `
 
 export const skyFragment = `${scene}
-uniform vec3 u_right, u_up, u_fwd;      // the picture's axes; right and up reach to its edges
+${cloudMap}${murk}uniform vec3 u_right, u_up, u_fwd;      // the picture's axes; right and up reach to its edges
 in vec2 v_ndc;
 out vec4 f_color;
-void rainCloud(vec3 d) {      // over all that is there, with some of its shape
-    if (u_rain.x <= 0.0) return;
-    vec2 at = (u_cam.xy + d.xy * 1100.0 / max(d.z, 0.04) - u_drift) / 9000.0;
-    float shape = texture(u_noise, at).r * 0.6 + texture(u_noise, at * 2.7 + 0.4).r * 0.4 - 0.5;
-    f_color.rgb = mix(f_color.rgb, dullSky(d) * (1.0 + 0.55 * shape * smoothstep(0.02, 0.35, d.z)), u_rain.x);
-    f_color.a *= 1.0 - u_rain.x;
-}
-void fogged(vec3 d) {         // the fog and the rain between here and the sky, as far as they are deep
-    float fog = u_fog.x * exp(-max(u_cam.z - u_fog.z, 0.0) * u_fog.y) / u_fog.y + u_rain.y * 1000.0 * (1.0 - u_rain.x);
-    float keep = exp(-fog / max(d.z, 0.01));
-    f_color = vec4(mix(airColor(d), f_color.rgb, keep), f_color.a * keep);
+vec4 weathered(vec3 c, float sun, vec3 d) {
+    float keep = skyKept(d);
+    return vec4(murky(mix(airColor(d), rainCloud(c, d), keep), 1e5), sun * (1.0 - u_rain.x) * keep);
 }
 void main() {
     vec3 d = normalize(u_fwd + v_ndc.x * u_right + v_ndc.y * u_up);
@@ -77,9 +86,7 @@ void main() {
         vec4 cloud = texture(u_clouds, gl_FragCoord.xy * u_scene_px);
         float open = 1.0 - cloud.a * 0.97;
         c = c * (1.0 - cloud.a) + cloud.rgb + u_disc * u_sunlight * vec3(1.0, 0.94, 0.82) * 300.0 * smoothstep(0.999976, 0.999990, mu) * open;
-        f_color = vec4(c, open);
-        rainCloud(d);
-        fogged(d);
+        f_color = weathered(c, open, d);
         return;
     }
     float t = cloudAway(d.z, u_cam.z);
@@ -91,9 +98,7 @@ void main() {
     float through = 1.0 - cover * 0.97;
     // the sun's disc, far brighter than anything else: the lens and the sensor make the rest of it
     c += u_disc * u_sunlight * vec3(1.0, 0.94, 0.82) * 300.0 * smoothstep(0.999976, 0.999990, mu) * through;
-    f_color = vec4(c, through);       // alpha: how much of the sun shows here (the ground writes 0)
-    rainCloud(d);
-    fogged(d);
+    f_color = weathered(c, through, d);       // alpha: how much of the sun shows here (the ground writes 0)
 }
 `
 
@@ -122,7 +127,7 @@ void main() {
     vec4 sum = vec4(0.0);
     vec2 to = vec2(d.x, -d.y);
     float t = meets(d.z, u_deck.x);
-    if (t > 0.0 && t < 160000.0 && u_deck.y > 0.004) {
+    if (t > 0.0 && t < 160000.0) {
         vec2 p = to * t;
         float pixel = t * u_deck.w * flat_;
         sizesFor(pixel);
@@ -131,7 +136,7 @@ void main() {
             vec4 seen = volume(p, to * (under ? 0.055 : -0.055) / length(puffs[0].zw), threshold(c));
             vec3 light = u_cloudlight * cloudLight(seen, under, mu);
             float far = airTo(t);
-            float a = seen.a * smoothstep(0.01, 0.08, c) * u_deck.y * (1.0 - 0.6 * far) * (1.0 - smoothstep(90000.0, 160000.0, t));
+            float a = seen.a * smoothstep(0.01, 0.08, c) * (1.0 - 0.6 * far) * (1.0 - smoothstep(90000.0, 160000.0, t));
             sum = vec4(mix(light, haze, far) * a, a);
         }
     }
@@ -191,8 +196,7 @@ void main() {
 `
 
 export const groundFragment = `${scene}
-${cloudMap}
-uniform float u_inv_s;
+${cloudMap}${murk}uniform float u_inv_s;
 uniform float u_sharp;
 uniform float u_edge;            // how far the ground is drawn, m
 uniform sampler2DArray u_luma, u_chroma, u_have;
@@ -292,7 +296,13 @@ void main() {
         // clouds are before what is on their other side; a hill goes up into them softly
         float beyond = (u_deck.x > 0.0 ? 1.0 : -1.0) * (v_rel.z + dot(v_en, v_en) / (2.0 * EARTH_R) - u_deck.x);
         vec4 cloud = texture(u_clouds, gl_FragCoord.xy * u_scene_px) * smoothstep(0.0, 120.0, beyond);
-        c = c * (1.0 - cloud.a) + cloud.rgb;
+        // the rain and the fog are before them here as they are beside the hill: it was white against a gray sky
+        if (cloud.a > 0.0) {
+            vec3 d = v_rel / dist, over = cloud.rgb / cloud.a;
+            over = u_deck.x > 0.0 ? mix(airColor(d), rainCloud(over, d), skyKept(d)) : over;
+            c = mix(c, over, cloud.a);
+        }
+        c = murky(c, dist);
     }
     f_color = vec4(c, 0.0);
 }

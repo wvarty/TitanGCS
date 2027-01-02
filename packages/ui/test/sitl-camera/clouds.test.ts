@@ -6,6 +6,7 @@ import type { Satellite } from '../../src/map/satellite.ts'
 import type { ShownSky } from '../../src/map/shown-sky.ts'
 import { nothing } from '../../src/map/weather.ts'
 import { hillsAt } from '../../src/map/clouds.ts'
+import { deckSeen, murkAt } from '../../src/map/deck.ts'
 import { deckAt, SkyClouds } from '../../src/sitl/camera/clouds.ts'
 import type { GL } from '../../src/sitl/camera/gl.ts'
 
@@ -62,10 +63,16 @@ describe('the map’s clouds in the camera', () => {
     expect([1, 14, 57, 1000].map(hillsAt)).toEqual([1, 1, 0, 0])
     expect(hillsAt(30)).toBeCloseTo(0.5)
   })
-  it('sees them from under and from over them, and never as a wall at their height', () => {
-    const height = { low: 600, base: 700 }
-    expect(deckAt(height, 150)).toMatchObject({ over: 550, strength: 1 })
-    expect(deckAt(height, 700).strength).toBe(0)
-    expect(deckAt(height, 1300)).toMatchObject({ over: -600, strength: 1, veil: 0 })
+  it('sees them from under and from over them, and is in them at their height', () => {
+    const height = { base: 700 }
+    expect(deckAt(height, 150)).toMatchObject({ over: 550, murk: 0 })
+    expect(deckAt(height, 700).murk).toBe(1)
+    expect(deckAt(height, 1300)).toMatchObject({ over: -600, murk: 0, veil: 0 })
+  })
+  it('all of them are there up to where a tilted map goes through them', () => {
+    for (const under of [900, 50, 1, -1, -50]) expect(deckSeen(under, -under, 600, 1), String(under)).toBe(1)
+    expect([60, 30, 10, 0, -10, -30, -60].map((m) => Math.round(murkAt(m) * 100))).toEqual([0, 0, 100, 100, 100, 0, 0])
+    // but from straight above, zoomed in, the ground is seen
+    expect([1000, 420, 210, 0].map((seen) => deckSeen(-seen, seen, 600, 0))).toEqual([1, 1, 0.5, 0])
   })
 })
