@@ -218,7 +218,8 @@ function ViewSwitch({ vehicle, children }: { vehicle: boolean; children?: ReactN
     <>
       {children}
       {!limited && <Segmented<'2d' | '3d' | 'chase' | 'fpv'> look="accent" label="View" value={mode} onChange={setMode} options={[
-          { value: '2d', label: '2D', away: !there['2d'], tip: 'From above' }, { value: '3d', label: '3D', away: !there['3d'], tip: 'Or drag with the middle button' },
+          { value: '2d', label: <Icon name="flat" size={18} />, name: '2D', away: !there['2d'], tip: 'Top-down perspective' },
+          { value: '3d', label: <Icon name="cube" size={18} />, name: '3D', away: !there['3d'], tip: 'Tilted 3D perspective' },
           { value: 'chase', label: 'Chase', away: !there.chase, tip: 'Behind the vehicle. Drag to go round it, scroll to come closer' }, { value: 'fpv', label: 'FPV', away: !there.fpv, tip: `From the vehicle (${keysText('Alt+F')})` },
         ]} />}
       {/* the HUD's tick, before the aircraft's: it comes and goes with the view from the vehicle, making and giving up its room (fly.css) */}
@@ -235,7 +236,7 @@ function TouchViews({ vehicle }: { vehicle: boolean }) {
   if (limited || !views.length) return null
   return (
     <>
-      <button type="button" className="tmap" aria-label="View" onClick={(e) => setAnchor(e.currentTarget)}><Icon name="cube" size={22} />{views.find(([m]) => m === mode)?.[1] ?? 'View'}</button>
+      <button type="button" className="tmap" aria-label="View" onClick={(e) => setAnchor(e.currentTarget)}><Icon name={mode === '2d' && there['2d'] ? 'flat' : 'cube'} size={22} />{views.find(([m]) => m === mode)?.[1] ?? 'View'}</button>
       {anchor && <Menu anchor={anchor} label="View" onClose={() => setAnchor(undefined)} entries={views.map(([m, label]) => ({ label, checked: m === mode, onSelect: () => { setMode(m); setAnchor(undefined) } }))} />}
     </>
   )

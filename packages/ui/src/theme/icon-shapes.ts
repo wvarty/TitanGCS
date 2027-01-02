@@ -15,6 +15,8 @@ export const shapes = {
   compass: '<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>',
   config: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
   cube: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/>',
+  // one side of the cube, seen straight on: the map from above, beside the cube for it at a tilt
+  flat: '<path d="M4.67 4.67h14.66v14.66H4.67z"/>',
   dl: '<path d="M12 4v11M7.5 11l4.5 4.5 4.5-4.5M5 20h14"/>',
   down: '<path d="M6 9l6 6 6-6"/>',
   ext: '<path d="M14 5h5v5M19 5l-8 8M11 6H5v13h13v-6"/>',

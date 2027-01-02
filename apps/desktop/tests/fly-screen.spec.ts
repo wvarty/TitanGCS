@@ -451,7 +451,7 @@ for (const view of ['2D', '3D'])
     const box = (await page.getByRole('application', { name: 'Map' }).boundingBox())!, mid = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
     const button = page.getByRole('button', { name: 'Re-center' }), goes = () => button.evaluate((b) => b.classList.contains('centered') || b.getAttribute('aria-pressed') === 'true')
     await page.waitForTimeout(2000)
-    if (view === '3D') await page.getByText('3D', { exact: true }).click()
+    if (view === '3D') await page.getByRole('radio', { name: '3D', exact: true }).click()
     await page.waitForTimeout(1500)
     expect(await goes()).toBe(true)
     const drag = async (by: number) => {
@@ -467,7 +467,11 @@ for (const view of ['2D', '3D'])
     await drag(-280)
     await page.waitForTimeout(1200)
     expect(await goes()).toBe(view === '2D')
-    if (view === '3D') await page.getByRole('button', { name: 'Zoom out' }).click()
+    if (view === '3D') {
+      // past the zoom it is brought back to, which is 15
+      for (let i = 0; i < 2; i++) await page.getByRole('button', { name: 'Zoom out' }).click()
+      await expect(page.getByRole('slider', { name: 'Zoom', exact: true })).toHaveAttribute('aria-valuenow', '14')
+    }
     await button.click()
     await expect.poll(goes).toBe(true)
     if (view === '2D') return
@@ -479,14 +483,18 @@ for (const view of ['2D', '3D'])
     await button.click()
     await expect(button).toHaveAttribute('aria-pressed', 'true')
     await expect(shown('3D')).toBeChecked()
-    // out of Chase it is from above
+    // out of Chase it is from above, as it is by the view's own button
     await shown('Chase').click()
     await page.waitForTimeout(2000)
     await button.click()
     await expect(shown('2D')).toBeChecked()
+    await shown('Chase').click()
+    await page.waitForTimeout(1000)
+    await shown('2D').click()
+    await expect(shown('2D')).toBeChecked()
   })
 
-test('zoomed out past 6 a globe is neither 2D nor 3D, and a flat map is 2D', async ({ started: { page } }) => {
+test('zoomed out past 7 a globe is neither 2D nor 3D, and a flat map is 2D', async ({ started: { page } }) => {
   const view = (name: string) => page.getByRole('radiogroup', { name: 'View' }).getByRole('radio', { name, exact: true })
   const rail = page.getByRole('slider', { name: 'Zoom', exact: true })
   const zoom = async (key: 'ArrowDown' | 'ArrowUp', to: number) => {
@@ -495,19 +503,19 @@ test('zoomed out past 6 a globe is neither 2D nor 3D, and a flat map is 2D', asy
     await expect(rail).toHaveAttribute('aria-valuenow', String(to))
   }
   await expect(view('2D')).toBeChecked()
-  await zoom('ArrowDown', 6)
+  await zoom('ArrowDown', 7)
   await expect(view('2D')).toBeChecked()
   // it tilts there still, and stays so; further out it is level again
   await view('3D').click()
   await page.waitForTimeout(2500)
   await expect(view('3D')).toBeChecked()
   await expect(view('2D')).toBeVisible()
-  await zoom('ArrowDown', 5)
+  await zoom('ArrowDown', 6)
   for (const name of ['2D', '3D']) await expect(view(name)).toHaveCount(0)
   await expect(view('Chase')).toBeVisible()
-  await zoom('ArrowUp', 6)
+  await zoom('ArrowUp', 7)
   await expect(view('2D')).toBeChecked()
-  await zoom('ArrowDown', 5)
+  await zoom('ArrowDown', 6)
   await page.getByRole('button', { name: 'Map settings' }).click()
   await page.getByRole('dialog', { name: 'Map settings' }).getByRole('combobox', { name: 'Map shape' }).click()
   await page.getByRole('option', { name: 'Flat', exact: true }).click()

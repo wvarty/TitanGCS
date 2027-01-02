@@ -22,7 +22,7 @@ export const GLOBE_LEAST = 3
  * From further out than this a map is seen from above only, with north up: a globe and a flat one. There is
  * no 3D to choose there, nor 2D on a globe, which is neither (view-mode.ts useViews). By the maintainer.
  */
-export const FLAT_UNDER = 6
+export const FLAT_UNDER = 7
 /** Whether a zoom, as the map's bar has it, is further out. By what the bar reads: a globe's own goes a little up and down as it is moved. */
 export const isFarOut = (zoom: number): boolean => Math.round(zoom) < FLAT_UNDER
 
