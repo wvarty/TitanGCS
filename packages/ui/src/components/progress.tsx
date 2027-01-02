@@ -18,6 +18,8 @@ export interface ProgressOptions<P extends Progress = Progress> {
   /** figures under the bar, from the last progress and the seconds since the work started; drawn again 4 times a second */
   facts?(p: P | undefined, seconds: number): { name: string; value: ReactNode }[]
 }
+/** ms after Cancel from which the window can be closed though the work has not stopped */
+const AGAIN = 700
 /** Whether an error is the work having been stopped. */
 export const isCancel = (e: unknown): boolean => e instanceof Error && e.name === 'AbortError'
 
@@ -43,19 +45,27 @@ function Running<P extends Progress>({ title, use, o, started, onCancel, onOver 
 /**
  * Runs the work at once, and shows its progress in a window with Cancel, which aborts its signal and says "Canceling" until it
  * ends. The window closes as the work ends. It gives the work's answer, or throws its error: an AbortError once it was canceled.
+ * Work that takes its time to stop is not waited for: the window closes as it is closed once more.
  */
 export async function withProgress<T, P extends Progress = Progress>(title: string, run: (w: Work<P>) => Promise<T>, o: ProgressOptions<P> = {}): Promise<T> {
   const stop = new AbortController()
   const use = create<Shown<P>>(() => ({ now: undefined, canceled: false, over: false }))
   const started = performance.now()
+  let leave = (_: Error): void => undefined, canceled = Infinity
+  const left = new Promise<never>((_, no) => { leave = no })
+  left.catch(() => undefined)
   const cancel = () => {
+    // not by the same press, held or doubled
+    if (performance.now() - canceled > AGAIN) return leave(Object.assign(new Error('Canceled'), { name: 'AbortError' }))
+    if (stop.signal.aborted) return
+    canceled = performance.now()
     stop.abort()
     use.setState({ canceled: true })
   }
   const open = () => void ask<void>((done) => <Running title={title} use={use} o={o} started={started} onCancel={cancel} onOver={() => done()} />)
   const timer = o.delay !== undefined && o.delay > 0 ? setTimeout(open, o.delay) : (open(), undefined)
   try {
-    return await run({ signal: stop.signal, onProgress: (now) => use.setState({ now }) })
+    return await Promise.race([run({ signal: stop.signal, onProgress: (now) => use.setState({ now }) }), left])
   } finally {
     clearTimeout(timer)
     use.setState({ over: true })

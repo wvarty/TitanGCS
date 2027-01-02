@@ -1,7 +1,9 @@
 import type { StorageKind } from '@tgcs/core/api/services.ts'
-import { existsSync } from 'node:fs'
+import { existsSync, readdirSync } from 'node:fs'
+import { rename } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
+import { walk } from '../src/files.ts'
 import { GOING, Storage } from '../src/storage.ts'
 import { hostWith, noFetch, put, tempDir } from './helpers.ts'
 
@@ -45,14 +47,51 @@ it('has the map’s tiles gone at once, a zoom’s folder at a time, and deletes
   expect(stays.filter((f) => !existsSync(f))).toEqual([])
   await storage.emptied
   expect(existsSync(join(dataDir, GOING))).toBe(false)
-  // a folder with a file in use can't be moved: its tiles go one by one, as they did, and the others at once
+  // where none can be moved, the tiles go one by one
   const stuck = new Storage({ dataDir, logDir: join(dataDir, 'logs'), busy: () => [], move: (from) => { moves.push(from); return Promise.reject(new Error('EPERM')) } })
   const again = make(dataDir, tiles)
   expect(await stuck.size('tiles', none)).toEqual({ bytes: 8 })
   expect(await stuck.clear('tiles', [], none, () => undefined)).toEqual({ freed: 8, left: 0 })
-  expect(moves.map((f) => f.slice(dataDir.length + 1).replaceAll('\\', '/')).sort()).toEqual(['tiles/Other/7', 'tiles/Sat/14', 'tiles/Sat/3'])
+  expect(moves.map((f) => f.slice(dataDir.length + 1).replaceAll('\\', '/')).sort()).toEqual(['tiles/Other/7', 'tiles/Other/7/1', 'tiles/Sat/14', 'tiles/Sat/14/9', 'tiles/Sat/3', 'tiles/Sat/3/2'])
   expect(again.filter((f) => existsSync(f))).toEqual([])
   expect(stays.filter((f) => !existsSync(f))).toEqual([])
+})
+/** Some maps with some zooms each, as a cache has them */
+const cache = (dir: string) => make(dir, Array.from({ length: 300 }, (_, i) => [`tiles/Map${i % 5}/${i % 6 + 3}/${i % 4}/${i}.jpg`, 'x']))
+const aside = (dir: string) => readdirSync(join(dir, GOING), { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.jpg')).length
+it('starts to delete the tiles once it has answered: the answer, and a Cancel, waited for the last of them', async () => {
+  const dataDir = tempDir(), storage = new Storage({ dataDir, logDir: join(dataDir, 'logs'), busy: () => [] })
+  cache(dataDir)
+  expect(await storage.clear('tiles', [], new AbortController().signal, () => undefined)).toEqual({ freed: 300, left: 0 })
+  expect(aside(dataDir)).toBe(300)
+  await storage.emptied
+  expect(existsSync(join(dataDir, GOING))).toBe(false)
+})
+it('moves the other rows of a zoom that has a file in use', async () => {
+  const dataDir = tempDir(), one = join('tiles', 'Map0', '3')
+  const storage = new Storage({ dataDir, logDir: join(dataDir, 'logs'), busy: () => [], move: (from, to) => (from.endsWith(one) || from.endsWith(join(one, '0')) ? Promise.reject(new Error('EPERM')) : rename(from, to)) })
+  const made = cache(dataDir), stuck = made.filter((f) => f.includes(join(one, '0'))).length
+  expect(await storage.clear('tiles', [], new AbortController().signal, () => undefined)).toEqual({ freed: 300, left: 0 })
+  expect([stuck > 0, aside(dataDir)]).toEqual([true, 300 - stuck])
+  expect(made.filter((f) => existsSync(f))).toEqual([])
+  await storage.emptied
+})
+it('a Cancel is heard while a folder is looked through: of many logs all were opened first', async () => {
+  const dataDir = tempDir(), stop = new AbortController(), seen: string[] = []
+  make(dataDir, Array.from({ length: 20 }, (_, i) => [`logs/${i}/a.bin`, dataflash]))
+  for await (const path of walk(join(dataDir, 'logs'), stop.signal)) if (seen.push(path) === 3) stop.abort()
+  expect(seen).toHaveLength(3)
+})
+it('stops at a Cancel, and still deletes what it had put aside', async () => {
+  const dataDir = tempDir(), stop = new AbortController()
+  let moves = 0
+  const storage = new Storage({ dataDir, logDir: join(dataDir, 'logs'), busy: () => [], move: async (from, to) => { await rename(from, to); if (++moves === 3) stop.abort() } })
+  const made = cache(dataDir)
+  await expect(storage.clear('tiles', [], stop.signal, () => undefined)).rejects.toThrow()
+  expect(moves).toBe(3)
+  expect(made.some((f) => existsSync(f))).toBe(true)
+  await storage.emptied
+  expect(existsSync(join(dataDir, GOING))).toBe(false)
 })
 it('leaves what is being written: the log of a link, with its .rlog, and a recording', async () => {
   const { client, dataDir } = hostWith(noFetch), [tlog, rlog, old] = make(dataDir, [['logs/now.tlog', 'x'], ['logs/now.rlog', 'x'], ['logs/old.tlog', 'x']])

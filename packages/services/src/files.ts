@@ -17,11 +17,12 @@ export async function writeAtomic(file: string, data: Uint8Array | string): Prom
 }
 
 /** Every file under a folder. A folder that can't be read is passed over, as TP's LogIndex does. */
-export async function* walk(dir: string): AsyncGenerator<string> {
+export async function* walk(dir: string, signal?: AbortSignal): AsyncGenerator<string> {
   const entries = await readdir(dir, { withFileTypes: true }).catch(() => [])
   for (const e of entries) {
+    if (signal?.aborted) return
     const path = join(dir, e.name)
-    if (e.isDirectory()) yield* walk(path)
+    if (e.isDirectory()) yield* walk(path, signal)
     else if (e.isFile()) yield path
   }
 }

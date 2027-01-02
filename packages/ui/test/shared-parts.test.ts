@@ -172,6 +172,17 @@ describe('withProgress', () => {
     expect(signal?.aborted).toBe(true)
     await failed
   })
+  it('is closed by a second Cancel where the work does not stop, and not by a double press', async () => {
+    let over = false
+    const done = withProgress('Delete map tiles', () => new Promise<number>(() => undefined)).catch((e: unknown) => { over = true; return isCancel(e) })
+    const cancel = world.opened[0]!.props['onCancel'] as () => void
+    cancel()
+    cancel()
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(over).toBe(false)
+    cancel()
+    expect(await done).toBe(true)
+  })
 })
 
 describe('working', () => {
