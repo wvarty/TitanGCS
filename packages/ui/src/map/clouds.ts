@@ -17,13 +17,14 @@ import { DEG } from '@tgcs/core/util/math.ts'
 import { toUtm, zoneFor } from '@tgcs/core/map3d/frame.ts'
 import { multiply } from '@tgcs/core/map3d/matrix.ts'
 import { fogRange, viewRadius } from '@tgcs/core/map3d/tiles.ts'
-import { deckFragment, deckVertex, overFragment, overVertex, skyCloudFragment } from './weather-shaders.ts'
+import { deckFragment, deckVertex, murkFragment, murkVertex, overFragment, overVertex, skyCloudFragment } from './weather-shaders.ts'
 import { fastRef } from '../stores/index.ts'
 import { onSettings, readSetting } from '../stores/settings.ts'
 import { useVehicles } from '../stores/vehicles.ts'
 import { rgbOf } from '../theme/tokens.ts'
 import { Atmosphere, ATMOSPHERE } from './atmosphere.ts'
 import { viewAltitude, viewHeight } from './camera.ts'
+import { deckSeen, murkAt, SIGHT } from './deck.ts'
 import { daylightOf, HOUR, litOf, partOf, timeOfDay } from './daylight.ts'
 import { driftDelay } from './drift.ts'
 import { cameraEye } from './eye.ts'
@@ -189,8 +190,8 @@ class Clouds implements CustomLayerInterface {
 
   /**
    * The weather's clouds: one flat deck at its height above the sea, that the map goes down through and mountains stand out of. It is
-   * the same from over and under it (cloud-map.ts) and for a simulated vehicle's camera (sitl/camera/clouds.ts), and thins out as the
-   * view comes to its height, from where it would be a wall.
+   * the same from over and under it (cloud-map.ts) and for a simulated vehicle's camera (sitl/camera/clouds.ts), and all white from
+   * within (deck.ts).
    */
   #renderDeck(gl: WebGL2RenderingContext | WebGLRenderingContext, args: CustomRenderMethodInput, sky: WeatherSky): void {
     const { clouds, low, base } = sky
@@ -204,11 +205,10 @@ class Clouds implements CustomLayerInterface {
     // Straight from above the view goes down to the ground, also over a vehicle that is over the clouds: zoomed in, they are out of the way
     const tilted = Math.min(1, map.getPitch() / 25), middle = map.getCenterElevation(), floor = tilted < 1 ? Math.min(middle, map.queryTerrainElevation(map.getCenter()) ?? middle) : middle
     const seen = floor + (middle - floor) * tilted + viewHeight(map) - this.#height, under = this.#height - eye.alt
-    const strength = under > 0 ? under / Math.min(RISE, low * 0.6) : seen / Math.max(250, low * 0.7)
-    const s = Math.min(1, Math.max(0, strength)), shown = s * s * (3 - 2 * s)
+    const shown = deckSeen(under, seen, low, tilted)
     // the ice far over them is only seen in the sky
     const veiled = Math.min(1, Math.max(0, under / RISE))
-    if (strength > 0 || veiled > 0) {
+    if (shown > 0 || veiled > 0) {
       const deck = this.#deck ??= deckOf(this.#lit), u = deck.material.uniforms
       // all of the view from above, and as far as the ground is drawn from the side
       const radius = viewRadius(Math.max(1, eye.alt - map.getCenterElevation()))
@@ -234,6 +234,9 @@ class Clouds implements CustomLayerInterface {
       const slope = z.reduce((sum, v, i) => sum + v * into[i]!, 0) / into.reduce((sum, v) => sum + v * v, 0), ground = groundDepthOf(map)
       if (ground && deck.ground.sourceTexture !== ground) u.groundDepth.value = deck.ground = new ExternalTexture(ground)
       u.depths.value.set(slope, m[14]! - slope * m[15]!, Math.min(SOFT_EDGE, low * 0.4) * meter / reach, ground ? hillsAt(1 / (512 * 2 ** map.getZoom() * meter)) : 0)
+      deck.murk.visible = ground !== undefined && murkAt(under) * tilted > 0
+      u.murk.value = murkAt(under) * tilted
+      u.dims.value = 1 / (Math.hypot(...into) * meter * SIGHT)
       u.eye.value.set((e.x - Math.round(e.x - c.x) - c.x) / reach, (e.y - c.y) / reach, eye.alt * meter / reach)
       u.high.value = Math.max(VEIL, this.#height + 1500) * meter / reach
       u.veiled.value = veiled
@@ -292,18 +295,21 @@ function deckOf(lit: boolean) {
   const uniforms = {
     tint: { value: new Vector3(1, 1, 1) }, lit: { value: 0 },
     ...earthUniforms(), reach: { value: 1 }, height: { value: 0 }, bend: { value: 0 }, sun: { value: new Vector4() }, groundDepth: { value: null as ExternalTexture | null }, pixels: { value: new Vector2() }, depths: { value: new Vector4() }, eye: { value: new Vector3() }, strength: { value: 0 }, high: { value: 0 }, veiled: { value: 0 }, flash: { value: new Vector4() },
-    fog: { value: new Vector3() }, fogColor: { value: new Vector3() }, ...CloudMap.uniforms(), ...RainMap.uniforms(), raining: { value: 0 }, grain: { value: 1 / COARSE },
+    fog: { value: new Vector3() }, fogColor: { value: new Vector3() }, ...CloudMap.uniforms(), ...RainMap.uniforms(), raining: { value: 0 }, grain: { value: 1 / COARSE }, murk: { value: 0 }, dims: { value: 0 },
   }
   const material = Object.assign(new RawShaderMaterial({ glslVersion: GLSL3, vertexShader: deckVertex, fragmentShader: deckFragment, ...(lit && { defines: { DAYLIGHT: 1 } }), forceSinglePass: true, blending: NoBlending, depthTest: false, depthWrite: false, side: DoubleSide }), { uniforms })
   const geometry = new PlaneGeometry(2, 2, 128, 128)
   const mesh = Object.assign(new Mesh(geometry, material), { frustumCulled: false })
   const scene = new Scene()
   scene.add(mesh)
+  const inThem = new RawShaderMaterial({ glslVersion: GLSL3, vertexShader: murkVertex, fragmentShader: murkFragment, ...(lit && { defines: { DAYLIGHT: 1 } }), uniforms, transparent: true, premultipliedAlpha: true, depthTest: false, depthWrite: false })
+  const sheet = new PlaneGeometry(2, 2), murk = Object.assign(new Mesh(sheet, inThem), { frustumCulled: false, renderOrder: 1 })
+  scene.add(murk)
   const picture = new WebGLRenderTarget(1, 1, { depthBuffer: false })
   const laid = new RawShaderMaterial({ glslVersion: GLSL3, vertexShader: overVertex, fragmentShader: overFragment, uniforms: { picture: { value: picture.texture }, depth: { value: 0 } }, transparent: true, premultipliedAlpha: true, depthTest: false, depthWrite: false })
-  const sheet = new PlaneGeometry(2, 2), over = new Scene()
+  const over = new Scene()
   over.add(Object.assign(new Mesh(sheet, laid), { frustumCulled: false }))
-  return { scene, material, picture, over, ground: new ExternalTexture(), dispose: () => { for (const d of [material, geometry, picture, laid, sheet]) d.dispose() } }
+  return { scene, material, murk, picture, over, ground: new ExternalTexture(), dispose: () => { for (const d of [material, geometry, inThem, picture, laid, sheet]) d.dispose() } }
 }
 
 const maps = new WeakSet<GlMap>()

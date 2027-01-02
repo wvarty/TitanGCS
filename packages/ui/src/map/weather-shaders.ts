@@ -326,6 +326,13 @@ vec3 cloudLight(vec4 seen, bool under, float mu) {
   vec3 light = under ? mix(vec3(.50,.56,.66),vec3(1.45,1.42,1.36),seen.r) : mix(vec3(.72,.80,.94),vec3(1.75,1.72,1.66),seen.r);
   return light + vec3(1.,.9,.72)*pow(max(mu,0.),10.)*(1.-seen.a)*2.2;
 }
+// How much of a cloud is right at a place, for an eye that is in it; and what it sees there, as cloudLight's. meter: one of the plane's units.
+float inCloud(vec2 p, float meter) {
+  sizesFor(meter);
+  float c = gathered(solid(coverAt(p,meter*60.)),p);
+  return c > .01 ? smoothstep(.01,.08,c)*smoothstep(.1,.6,volume(p,vec2(0.),threshold(c)).a) : 0.;
+}
+vec3 inside() { return cloudLight(vec4(.6,.6,.6,1.),true,0.); }
 const vec3 ICE = vec3(1.2,1.22,1.26);
 // how much of the air's color is before what is so many meters off
 float airTo(float far) { return 1.-exp(-far/50000.); }
@@ -374,6 +381,19 @@ void main() {
   color = vec4(rgb,alpha)*max(edge(local),turned);
 }`
 
+// The ground's depth, as MapLibre keeps it: 1 and more where there is none.
+const groundHere = `
+uniform sampler2D groundDepth;
+uniform vec2 pixels; // this picture's
+uniform vec4 depths; // the depth of a point w into the view is x+y/w; how far before the ground they are all there; how much hills count
+float depthHere() {
+  // Each of its parts is so many 256ths, kept as the nearest 255th: from 128 on that is one less, and 128 itself is either. Read as
+  // MapLibre reads it, a hill 10 km off was a kilometer or two from its place.
+  vec4 kept = round(texture(groundDepth,gl_FragCoord.xy/pixels)*255.);
+  kept += .5*(step(127.5,kept)+step(128.5,kept));
+  return dot(kept/256.,vec4(1./16777216.,1./65536.,1./256.,1.));
+}
+`
 /** how bright the light is that the map's clouds are taken in: what the simulated cameras come to by day */
 const EXPOSURE = '1.'
 export const deckVertex = `precision highp float;
@@ -424,9 +444,7 @@ export const deckFragment = `precision highp float;
 in vec2 local;
 in float level, deep, near;
 uniform vec3 eye;
-uniform sampler2D groundDepth;
-uniform vec2 pixels; // this picture's
-uniform vec4 depths; // the depth of a point w into the view is x+y/w; how far before the ground they are all there; how much hills count
+${groundHere}
 uniform float reach, strength, high, veiled; // the veil's height, and how much of it there is to see
 uniform float grain; // a pixel of the screen in those of this picture
 uniform float turned; // a globe's sheet goes to its horizon, and has no edge
@@ -451,11 +469,7 @@ float rainAt(vec2 p, float pixel) {
 // How far past the clouds the ground is that is seen here, up or down, in the plane's units; below 0 it is before them.
 float past() {
   if (depths.w <= 0.) return 1e9;
-  // Each of its parts is so many 256ths, kept as the nearest 255th: from 128 on that is one less, and 128 itself is either. Read as
-  // MapLibre reads it, a hill 10 km off was a kilometer or two from its place.
-  vec4 kept = round(texture(groundDepth,gl_FragCoord.xy/pixels)*255.);
-  kept += .5*(step(127.5,kept)+step(128.5,kept));
-  float z = dot(kept/256.,vec4(1./16777216.,1./65536.,1./256.,1.));
+  float z = depthHere();
   return z >= 1. ? 1e9 : abs(level-eye.z)*(depths.y/(z-depths.x)/deep-1.);
 }
 void main() {
@@ -522,6 +536,31 @@ void main() {
     sum = mix(sum,vec4(.93,.95,1.,1.),lit);
   }
   color = sum;
+}`
+
+// What an eye sees that is in the clouds: what is near, and then only them. It lies over all of the picture, the clouds' own too.
+export const murkVertex = `precision highp float;
+in vec3 position;
+void main() { gl_Position = vec4(position.xy,0.,1.); }`
+export const murkFragment = `precision highp float;
+uniform vec3 eye;
+${groundHere}
+uniform float murk, dims; // how much it is in them, and how much of what is w into the view they take: 1-e^(-w*dims)
+uniform float raining;
+uniform vec4 sun; // how many meters a unit is
+${daylight}
+out vec4 color;
+${radarMap}
+${cloudMap}
+void main() {
+  float meter = 1./sun.w, z = depthHere(), there = murk*inCloud(eye.xy,meter);
+  if (z < 1.) there *= 1.-exp(-depths.y/(z-depths.x)*dims);
+  vec3 rgb = pow(1.-exp(-inside()*${EXPOSURE}),vec3(1./2.2));
+  #ifdef DAYLIGHT
+  rgb *= tint;
+  #endif
+  if (raining > 0.) rgb *= mix(1.,.6,smoothstep(.2,12.,measured(eye.xy,meter*2000.).x));
+  color = vec4(rgb*there,there);
 }`
 
 /** how many sizes of the wind's lines there are at once */
